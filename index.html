@@ -14128,7 +14128,7 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 2.0 积木 13 结束 ==================== -->
-<!-- ==================== 2.0 积木 14【全设备自适应全屏 · 自建App图标对齐修复 · 换图标/改名/卸载删除】（粘贴在 </body> 正上方） ==================== -->
+<!-- ==================== 2.0 积木 14【终版：全设备全屏 · 自建App独立排格与拖拽隔离 · 换图标/排序/APK真删除 · 残影清理】（替换旧积木 14） ==================== -->
 <style id="v2-patch14-style">
   :root{--v14-vh:100dvh}
 
@@ -14137,8 +14137,6 @@ del_habit: 不再适用的旧习惯关键词
     margin:0!important;padding:0!important;width:100%!important;
     overscroll-behavior:none!important;
   }
-
-  /* 电脑宽屏：居中精致手机壳，且绝不超出笔记本可视高度 */
   @media (min-width:1025px) and (hover:hover){
     #iphoneFrame{
       width:clamp(375px,402px,92vw)!important;
@@ -14146,24 +14144,18 @@ del_habit: 不再适用的旧习惯关键词
       max-height:calc(var(--v14-vh,100dvh) - 24px)!important;
     }
   }
-
-  /* 平板 / 折叠屏展开态：居中舒适比例框，不横向拉垮 */
   @media (min-width:601px) and (max-width:1024px){
     html,body{
       height:var(--v14-vh,100dvh)!important;overflow:hidden!important;
       display:flex!important;align-items:center!important;justify-content:center!important;
     }
     #iphoneFrame{
-      position:relative!important;
-      width:min(440px,94vw)!important;
+      position:relative!important;width:min(440px,94vw)!important;
       height:min(880px,calc(var(--v14-vh,100dvh) - 20px))!important;
       max-height:calc(var(--v14-vh,100dvh) - 20px)!important;
-      border-radius:36px!important;
-      margin:0 auto!important;transform:none!important;
+      border-radius:36px!important;margin:0 auto!important;transform:none!important;
     }
   }
-
-  /* 手机全尺寸（竖屏/小屏/PWA/APK WebView）：四边零缝贴合真实可视视口 */
   @media (max-width:600px), (hover:none) and (pointer:coarse) and (max-width:768px) and (orientation:portrait){
     html,body{
       width:100%!important;height:100%!important;
@@ -14182,8 +14174,6 @@ del_habit: 不再适用的旧习惯关键词
       box-sizing:border-box!important;
     }
   }
-
-  /* 手机横屏 / 超矮视口防裁切 */
   @media (max-height:560px) and (hover:none){
     html,body{height:var(--v14-vh,100dvh)!important;overflow:hidden!important;display:flex!important;align-items:center!important;justify-content:center!important}
     #iphoneFrame{
@@ -14193,28 +14183,21 @@ del_habit: 不再适用的旧习惯关键词
     }
   }
 
-  /* 极窄屏手机 (<=360px) 与短屏 (<=680px) 微调桌面间距防拥挤 */
-  @media (max-width:360px){
-    #homeGrid,#desktopGrid,#appGrid,.home-grid,.app-grid,.desktop-grid{gap:12px 6px!important}
-  }
-  @media (max-height:680px) and (max-width:600px){
-    #homeGrid,#desktopGrid,#appGrid,.home-grid,.app-grid,.desktop-grid{row-gap:10px!important}
-  }
-
-  /* ===== 2. 修复自建 App 图标结构：强制「上方毛玻璃方框 + 下方居中文字」 ===== */
-  .v14-capp-item{
+  /* ===== 2. 独立自建 App 桌面图标（绝不混用原版拖拽类名，彻底根治吃图标） ===== */
+  #v14NativeCappVault{display:none!important;position:fixed!important;left:-9999px!important;top:-9999px!important;pointer-events:none!important}
+  .v14-capp-tile{
     display:flex!important;flex-direction:column!important;align-items:center!important;
     justify-content:flex-start!important;gap:6px!important;
     background:transparent!important;border:none!important;box-shadow:none!important;
-    padding:0!important;width:auto!important;height:auto!important;
-    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;
+    padding:0!important;margin:0!important;min-width:0!important;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    cursor:pointer;transition:transform .12s ease;
   }
+  .v14-capp-tile:active{transform:scale(.92)}
   .v14-capp-box{
     position:relative!important;overflow:hidden!important;flex-shrink:0!important;
     display:flex!important;align-items:center!important;justify-content:center!important;
-    box-sizing:border-box!important;padding:0!important;
-  }
-  .v14-capp-box.v14-fallback-box{
+    box-sizing:border-box!important;padding:0!important;margin:0!important;
     width:58px;height:58px;border-radius:16px;
     background:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.06));
     border:1px solid rgba(255,255,255,.24);
@@ -14236,13 +14219,14 @@ del_habit: 不再适用的旧习惯关键词
     text-shadow:0 1px 3px rgba(0,0,0,.3);
   }
   .v14-capp-label{
-    display:block!important;max-width:68px!important;text-align:center!important;
-    font-size:11.5px;line-height:1.2;white-space:nowrap!important;
-    overflow:hidden!important;text-overflow:ellipsis!important;
-    margin:0!important;padding:0!important;
+    display:block!important;width:100%!important;max-width:70px!important;
+    text-align:center!important;font-size:11.5px;line-height:1.25!important;
+    white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+    writing-mode:horizontal-tb!important;margin:0!important;padding:0!important;
+    color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55);
   }
 
-  /* ===== 3. 换图标弹窗样式 ===== */
+  /* ===== 3. 管理与换图标弹窗样式 ===== */
   .v14-preview-wrap{
     display:flex;flex-direction:column;align-items:center;gap:6px;
     padding:14px 10px;border-radius:16px;margin-bottom:10px;
@@ -14268,13 +14252,19 @@ del_habit: 不再适用的旧习惯关键词
   }
   .v14-capp-row-ico .v14-capp-svg{width:20px!important;height:20px!important}
   .v14-capp-row-ico .v14-capp-glyph{font-size:18px}
+  .v14-ord-btn{
+    width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.15);
+    background:rgba(255,255,255,.07);color:#fff;font-size:11px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .v14-ord-btn:active{background:rgba(255,255,255,.24)}
 </style>
 
 <script id="v2-patch14-module">
-(function initV2Patch14() {
+(function initV2Patch14Final() {
   const frame = document.getElementById('iphoneFrame');
 
-  // ==================== 1. 全设备动态视口高度 & viewport-fit=cover 守护 ====================
+  // ==================== 1. 全设备动态视口高度守护 ====================
   function ensureViewportMeta() {
     let vp = document.querySelector('meta[name="viewport"]');
     if (!vp) {
@@ -14283,16 +14273,13 @@ del_habit: 不再适用的旧习惯关键词
       vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
       document.head.appendChild(vp);
     } else if (!vp.content.includes('viewport-fit=cover')) {
-      vp.content = vp.content + ', viewport-fit=cover';
+      vp.content += ', viewport-fit=cover';
     }
   }
   function syncViewportHeight() {
     const h = Math.round(window.visualViewport?.height || window.innerHeight || 0);
     if (h > 200) document.documentElement.style.setProperty('--v14-vh', h + 'px');
-    // 手机端软键盘收起/弹出时防页面产生意外偏移
-    if (window.innerWidth <= 768 && (window.scrollY || window.scrollX)) {
-      window.scrollTo(0, 0);
-    }
+    if (window.innerWidth <= 768 && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
   }
   ensureViewportMeta();
   syncViewportHeight();
@@ -14300,10 +14287,68 @@ del_habit: 不再适用的旧习惯关键词
   window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 140), { passive: true });
   window.visualViewport?.addEventListener?.('resize', syncViewportHeight, { passive: true });
 
-  // ==================== 2. 24 款与 MonoNote 原生完全同款的极简白线 SVG 图标库 ====================
+  // ==================== 2. 屏幕卡死拖拽残影自动清理器 ====================
+  let activeTouchCount = 0, sweepTimer = null;
+
+  function isProtectedRootNode(el) {
+    if (!el || el.nodeType !== 1) return true;
+    const tag = el.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'INPUT') return true;
+    const id = String(el.id || ''), cls = String(el.className || '');
+    if (id === 'iphoneFrame' || id === 'commonModal' || id === 'editorModal' || id === 'magLightbox' || id === 'v13SysBar' || id === 'islandNotifHost' || id === 'v14NativeCappVault' || id.startsWith('app-') || /toast/i.test(id)) return true;
+    if (/(?:^|\s)(?:app-view|modal|toast|lightbox|sheet|dock)(?:\s|$)/i.test(cls)) return true;
+    return false;
+  }
+
+  function sweepStuckDragGhosts(force = false) {
+    if (!force && activeTouchCount > 0) return 0;
+    let removed = 0;
+    [document.body, frame].filter(Boolean).forEach(root => {
+      [...root.children].forEach(el => {
+        if (isProtectedRootNode(el)) return;
+        const cs = getComputedStyle(el), pos = cs.position;
+        if (pos !== 'fixed' && pos !== 'absolute') return;
+        const cls = String(el.className || ''), id = String(el.id || '');
+        const rect = el.getBoundingClientRect();
+        const looksGhostByName = /(?:ghost|drag[-_]?clone|drag[-_]?item|drag[-_]?preview|floating[-_]?icon|desk[-_]?drag)/i.test(cls + ' ' + id);
+        const looksFloatingTile = (pos === 'fixed' && rect.width > 24 && rect.width < 140 && rect.height > 24 && rect.height < 160 && (
+          el.querySelector('.app-icon, .icon-box, svg') ||
+          /(?:app[-_]?item|app[-_]?icon|app[-_]?tile|home[-_]?app|desktop[-_]?icon)/i.test(cls)
+        ));
+        if (looksGhostByName || looksFloatingTile) { el.remove(); removed++; }
+      });
+    });
+    if (frame) {
+      frame.querySelectorAll('[onclick*="openApp("]').forEach(el => {
+        if (el.closest('.app-view')) return;
+        if (el.style.opacity && parseFloat(el.style.opacity) < 0.99) el.style.opacity = '';
+        if (el.style.visibility === 'hidden') el.style.visibility = '';
+      });
+    }
+    return removed;
+  }
+
+  function scheduleSweep(delay = 160) {
+    clearTimeout(sweepTimer);
+    sweepTimer = setTimeout(() => sweepStuckDragGhosts(false), delay);
+  }
+  window.addEventListener('touchstart', e => { activeTouchCount = e.touches.length; }, { passive: true, capture: true });
+  window.addEventListener('touchend', e => { activeTouchCount = e.touches.length; if (activeTouchCount === 0) scheduleSweep(180); }, { passive: true, capture: true });
+  window.addEventListener('touchcancel', e => { activeTouchCount = e.touches.length; scheduleSweep(60); }, { passive: true, capture: true });
+  window.addEventListener('pointercancel', () => { activeTouchCount = 0; scheduleSweep(60); }, { passive: true, capture: true });
+  window.addEventListener('blur', () => { activeTouchCount = 0; sweepStuckDragGhosts(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { activeTouchCount = 0; sweepStuckDragGhosts(true); } });
+
+  if (AIRP.ui?.openModal) {
+    const _origOpenModal14 = AIRP.ui.openModal.bind(AIRP.ui);
+    AIRP.ui.openModal = function(...args) { sweepStuckDragGhosts(true); return _origOpenModal14(...args); };
+  }
+
+  // ==================== 3. 24 款原生同款极简白线 SVG 图标库 ====================
   const ICON_BANK = {
     spark:    { label:'星芒', d:'<path d="M12 2l2.6 6.8L21 11.5l-6.4 2.7L12 21l-2.6-6.8L3 11.5l6.4-2.7z"/>' },
     diary:    { label:'日迹', d:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/>' },
+    compass:  { label:'经纬', d:'<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>' },
     calendar: { label:'日历', d:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>' },
     heart:    { label:'心动', d:'<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>' },
     moon:     { label:'夜月', d:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>' },
@@ -14319,7 +14364,6 @@ del_habit: 不再适用的旧习惯关键词
     pin:      { label:'足迹', d:'<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>' },
     wallet:   { label:'账本', d:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/><circle cx="16" cy="12" r="1"/>' },
     gift:     { label:'礼物', d:'<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>' },
-    compass:  { label:'探索', d:'<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>' },
     cloud:    { label:'天气', d:'<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>' },
     bookmark: { label:'收藏', d:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>' },
     game:     { label:'游戏', d:'<rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/>' },
@@ -14328,12 +14372,8 @@ del_habit: 不再适用的旧习惯关键词
     grid:     { label:'百宝箱', d:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>' }
   };
 
-  function makeSvgMarkup(key) {
-    const item = ICON_BANK[key] || ICON_BANK.diary;
-    return `<svg class="v14-capp-svg" viewBox="0 0 24 24">${item.d}</svg>`;
-  }
+  const makeSvgMarkup = key => `<svg class="v14-capp-svg" viewBox="0 0 24 24">${(ICON_BANK[key] || ICON_BANK.diary).d}</svg>`;
 
-  // 把图片压缩为 256×256 正方形高清图，既清晰又极省手机存储
   function compressIconFile(file) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
@@ -14342,13 +14382,10 @@ del_habit: 不再适用的旧习惯关键词
         const img = new Image();
         img.onerror = () => reject(new Error('无效图片格式'));
         img.onload = () => {
-          const size = 256;
-          const cv = document.createElement('canvas');
+          const size = 256, cv = document.createElement('canvas');
           cv.width = size; cv.height = size;
-          const ctx = cv.getContext('2d');
-          const minSide = Math.min(img.width, img.height);
-          const sx = (img.width - minSide) / 2, sy = (img.height - minSide) / 2;
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const ctx = cv.getContext('2d'), minS = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - minS) / 2, (img.height - minS) / 2, minS, minS, 0, 0, size, size);
           resolve(cv.toDataURL('image/webp', 0.88));
         };
         img.src = fr.result;
@@ -14357,11 +14394,24 @@ del_habit: 不再适用的旧习惯关键词
     });
   }
 
-  // ==================== 3. 自建 App 全生命周期管理（修对齐 / 换图标 / 改名 / 卸载删除） ====================
+  // ==================== 4. 自建 App 独立排格 + 拖拽彻底隔离 + 换图标/排序/真删除 ====================
+  let _syncingDesk = false;
+  let _capturedLaunchTpl = null; // 从原版自建节点自动学习的启动表达式模板
+  const _vaultNodeMap = new Map(); // appId -> 原版隐藏点击节点兜底
+
+  function ensureVault() {
+    let v = document.getElementById('v14NativeCappVault');
+    if (!v) {
+      v = document.createElement('div');
+      v.id = 'v14NativeCappVault';
+      document.body.appendChild(v);
+    }
+    return v;
+  }
+
   AIRP.customAppMgr = {
     editDraft: null,
 
-    // 同时兼容 AIRP.ws.customApps 与 AIRP.meta.customApps 两种存储位置
     listAll() {
       const seen = new Set(), out = [];
       const pushFrom = (arr, store) => {
@@ -14374,17 +14424,17 @@ del_habit: 不再适用的旧习惯关键词
       };
       pushFrom(AIRP.ws?.customApps, 'ws');
       pushFrom(AIRP.meta?.customApps, 'meta');
+      pushFrom(AIRP.ws?.studioApps, 'ws_studio');
+      pushFrom(AIRP.meta?.studioApps, 'meta_studio');
       return out;
     },
 
-    findEntry(appId) {
-      return this.listAll().find(x => x.app.id === appId) || null;
-    },
+    findEntry(appId) { return this.listAll().find(x => x.app.id === appId) || null; },
 
-    // 根据 App 名称智能推荐默认矢量图标
     guessSvgKey(app) {
       const n = String(app?.name || '');
       if (/日|记|迹|手账|日记/.test(n)) return 'diary';
+      if (/城|经纬|地图|足迹|界/.test(n)) return 'compass';
       if (/历|程|倒数|纪念/.test(n)) return 'calendar';
       if (/爱|恋|心动|情/.test(n)) return 'heart';
       if (/乐|歌|听|音/.test(n)) return 'music';
@@ -14399,7 +14449,6 @@ del_habit: 不再适用的旧习惯关键词
       return 'spark';
     },
 
-    // 生成干净的图标内部 HTML（图片 / 极简矢量 SVG / 单字或 Emoji）
     renderIconInnerHTML(app) {
       if (!app) return makeSvgMarkup('spark');
       const mode = app.v14IconMode;
@@ -14407,150 +14456,271 @@ del_habit: 不再适用的旧习惯关键词
         const src = resolveAsset(app.v14IconImg);
         if (src) return `<img class="v14-capp-img" src="${escapeHtml(src)}" alt="">`;
       }
-      if (mode === 'svg' && app.v14IconSvg && ICON_BANK[app.v14IconSvg]) {
-        return makeSvgMarkup(app.v14IconSvg);
-      }
-      if (mode === 'text' && app.v14IconText) {
-        return `<span class="v14-capp-glyph">${escapeHtml(app.v14IconText.slice(0, 2))}</span>`;
-      }
-      // 兼容旧字段：若 app.icon 本身是图片链接
+      if (mode === 'svg' && app.v14IconSvg && ICON_BANK[app.v14IconSvg]) return makeSvgMarkup(app.v14IconSvg);
+      if (mode === 'text' && app.v14IconText) return `<span class="v14-capp-glyph">${escapeHtml(app.v14IconText.slice(0, 2))}</span>`;
       const rawIco = String(app.icon || '').trim();
       if (/^(idb:\/\/|data:image|https?:\/\/|blob:)/i.test(rawIco)) {
         const src = resolveAsset(rawIco);
         if (src) return `<img class="v14-capp-img" src="${escapeHtml(src)}" alt="">`;
       }
-      // 若 app.icon 是干净的 <svg> 且未坏掉，将其标准化为白线居中 SVG；否则智能配原生同款白线图标
       if (/^<svg[\s\S]*<\/svg>$/i.test(rawIco)) {
-        const cleaned = rawIco.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
+        return rawIco.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
           const vb = attrs.match(/viewBox=["'][^"']+["']/i)?.[0] || 'viewBox="0 0 24 24"';
           return `<svg class="v14-capp-svg" ${vb}>`;
         });
-        return cleaned;
       }
       return makeSvgMarkup(this.guessSvgKey(app));
     },
 
-    // ===== 核心修复：镜像原生图标 DOM 结构，彻底消除「名字跑进图标框里」=====
-    enhanceDesktopIcons() {
-      if (!frame) return;
-      const entries = this.listAll();
-      if (!entries.length) return;
+    _findDesktopGrid() {
+      if (!frame) return null;
+      const direct = frame.querySelector('#homeGrid, #desktopGrid, #appGrid, .home-grid, .app-grid, .desktop-grid');
+      if (direct) return direct;
+      const nativeIcon = [...frame.querySelectorAll('[onclick*="openApp("]')].find(n => !n.closest('.app-view') && !n.closest('.dock, #dock'));
+      return nativeIcon?.parentElement || null;
+    },
 
-      const grid = frame.querySelector('#homeGrid, #desktopGrid, #appGrid, .home-grid, .app-grid, .desktop-grid')
-        || [...frame.querySelectorAll('[onclick*="openApp("]')].find(n => !n.closest('.app-view') && !n.closest('.dock, #dock'))?.parentElement;
+    // 多通道可靠打开自建 App（兼容全部版本实现）
+    launchApp(appId) {
+      if (!appId) return;
+      // 1. 直接探测已知启动方法
+      const directFns = [
+        [AIRP.studio, 'openCustomApp'], [AIRP.studio, 'launchCustomApp'],
+        [AIRP.studio, 'runCustomApp'], [AIRP.studio, 'openApp'],
+        [AIRP.desktop, 'openCustomApp'], [window, 'openCustomApp']
+      ];
+      for (const [ctx, fnName] of directFns) {
+        if (ctx && typeof ctx[fnName] === 'function') {
+          try { ctx[fnName](appId); return; } catch (e) { console.warn(e); }
+        }
+      }
+      // 2. 使用从原版自建节点捕获的 onclick 模板
+      if (_capturedLaunchTpl) {
+        try {
+          const code = _capturedLaunchTpl.replace(/__V14_ID__/g, appId);
+          (new Function(code))();
+          return;
+        } catch (e) { console.warn(e); }
+      }
+      // 3. 触发原版隐藏节点的原生点击监听
+      const vNode = _vaultNodeMap.get(appId);
+      if (vNode) { try { vNode.click(); return; } catch {} }
+      // 4. 兜底通过 openApp
+      if (typeof window.openApp === 'function') {
+        try { window.openApp(appId); return; } catch {}
+      }
+      showToast('未能启动该自建 App，请前往「AI 创作 → 自建App」打开');
+    },
+
+    // ===== 核心：彻底清理原版残缺自建节点 + 独立重绘全部自建 App（零重叠、零漏显、零吃图标） =====
+    syncDesktopCustomIcons() {
+      if (_syncingDesk || !frame) return;
+      const grid = this._findDesktopGrid();
       if (!grid) return;
 
-      // 提取原生图标的真实类名蓝本（如信息/设置），100% 保证大小、圆角、毛玻璃与字体对齐
-      const sampleNative = [...grid.children].find(ch => {
-        const oc = ch.getAttribute('onclick') || ch.querySelector('[onclick]')?.getAttribute('onclick') || '';
-        return oc.includes('openApp(');
-      });
-      const nativeOuterCls = sampleNative ? sampleNative.className.replace(/\bv14-\S+/g, '').trim() : '';
-      let nativeBoxCls = '', nativeLblCls = '';
-      if (sampleNative) {
-        const kids = [...sampleNative.children];
-        const boxKid = kids.find(k => k.querySelector('svg, img') || /icon|tile|box/i.test(k.className));
-        const lblKid = kids.find(k => k !== boxKid && k.textContent.trim().length > 0);
-        nativeBoxCls = boxKid ? boxKid.className : '';
-        nativeLblCls = lblKid ? lblKid.className : '';
-      }
+      _syncingDesk = true;
+      try {
+        const entries = this.listAll();
+        const appMap = new Map(entries.map(e => [e.app.id, e.app]));
+        const vault = ensureVault();
 
-      const appList = entries.map(e => e.app);
-      const matchedIds = new Set();
-
-      [...grid.children].forEach(el => {
-        const ocSelf = el.getAttribute('onclick') || '';
-        const ocChild = el.querySelector('[onclick]')?.getAttribute('onclick') || '';
-        const oc = ocSelf || ocChild;
-        if (oc.includes('openApp(')) return; // 跳过原生内置图标
-
-        // 通过 onclick 中的 app.id 或名称定位对应的自建 App
-        let matched = null;
-        const existId = el.dataset.v14CappId;
-        if (existId) matched = appList.find(a => a.id === existId);
-        if (!matched && oc) matched = appList.find(a => oc.includes(a.id));
-        if (!matched) {
-          const txt = (el.textContent || '').replace(/\s+/g, '');
-          matched = appList.find(a => a.name && txt === a.name.replace(/\s+/g, '') && !matchedIds.has(a.id));
+        // 1. 采样一个原生内置图标（如画室/设置）的精确视觉样式，保证 100% 同款外观但不沾原生类名
+        const sampleNative = [...grid.children].find(ch => {
+          if (ch.classList.contains('v14-capp-tile')) return false;
+          const oc = ch.getAttribute('onclick') || ch.querySelector('[onclick]')?.getAttribute('onclick') || '';
+          return oc.includes('openApp(');
+        });
+        let boxStyleObj = null, lblStyleObj = null;
+        if (sampleNative) {
+          const kids = [...sampleNative.children];
+          const boxKid = kids.find(k => k.querySelector('svg, img') || /icon|tile|box/i.test(k.className));
+          const lblKid = kids.find(k => k !== boxKid && k.textContent.trim().length > 0);
+          if (boxKid) {
+            const cs = getComputedStyle(boxKid);
+            if (parseFloat(cs.width) >= 40) {
+              boxStyleObj = {
+                width: cs.width, height: cs.height, borderRadius: cs.borderRadius,
+                background: cs.background, border: cs.border, boxShadow: cs.boxShadow,
+                backdropFilter: cs.backdropFilter
+              };
+            }
+          }
+          if (lblKid) {
+            const cs = getComputedStyle(lblKid);
+            lblStyleObj = { fontSize: cs.fontSize, fontWeight: cs.fontWeight, color: cs.color, textShadow: cs.textShadow };
+          }
         }
-        if (!matched) return;
-        matchedIds.add(matched.id);
 
-        // 保留原始点击打开逻辑
-        if (!ocSelf && ocChild) el.setAttribute('onclick', ocChild);
+        // 2. 扫出并收纳原版渲染的残缺自建 App 节点（绝不动任何内置 openApp 图标）
+        const homeScope = grid.parentElement || frame;
+        const nativeCustomNodes = [];
+        [...homeScope.querySelectorAll('*')].forEach(el => {
+          if (el.closest('.v14-capp-tile') || el.closest('.app-view') || el.closest('.dock, #dock') || el.closest('#commonModal, #editorModal') || el.closest('#v14NativeCappVault')) return;
+          const oc = el.getAttribute('onclick') || '';
+          const did = el.dataset.appId || el.dataset.cappId || el.dataset.app || el.dataset.id || '';
+          if (oc.includes('openApp(')) return;
 
-        // 重构为严格的「外层竖排容器 -> 上方毛玻璃方框 -> 下方居中名称」
-        el.dataset.v14CappId = matched.id;
-        el.className = (nativeOuterCls ? nativeOuterCls + ' ' : '') + 'v14-capp-item';
-        el.removeAttribute('style');
-        el.innerHTML = `
-          <div class="${nativeBoxCls ? escapeHtml(nativeBoxCls) + ' ' : 'v14-fallback-box '}v14-capp-box">${this.renderIconInnerHTML(matched)}</div>
-          <div class="${nativeLblCls ? escapeHtml(nativeLblCls) + ' ' : ''}v14-capp-label">${escapeHtml(matched.name || '自建应用')}</div>`;
+          let matchedId = '';
+          if (did && (appMap.has(did) || /^capp_|^custom:/i.test(did))) matchedId = did.replace(/^custom:/i, '');
+          else if (oc) {
+            for (const id of appMap.keys()) {
+              if (oc.includes(id)) {
+                matchedId = id;
+                if (!_capturedLaunchTpl) _capturedLaunchTpl = oc.split(id).join('__V14_ID__');
+                break;
+              }
+            }
+            if (!matchedId && /openCustomApp|launchCustomApp/i.test(oc)) matchedId = '__unknown__';
+          }
+          if (matchedId) nativeCustomNodes.push({ el, id: matchedId });
+        });
 
-        this._bindLongPress(el, matched.id);
-      });
+        nativeCustomNodes.forEach(({ el, id }) => {
+          const parent = el.parentElement;
+          if (id && id !== '__unknown__') {
+            _vaultNodeMap.get(id)?.remove?.();
+            _vaultNodeMap.set(id, el);
+            vault.appendChild(el);
+          } else {
+            el.remove();
+          }
+          // 如果外层是一个仅用来包自建 App 的空壳子容器（占据第 16 格），清空后一并删掉避免留空洞
+          if (parent && parent !== grid && grid.contains(parent) && !parent.querySelector('[onclick*="openApp("]') && parent.children.length === 0 && !parent.textContent.trim()) {
+            parent.remove();
+          }
+        });
+
+        // 额外清理 grid 内无文字、无 openApp 的空壳子 div
+        [...grid.children].forEach(ch => {
+          if (ch.classList.contains('v14-capp-tile')) return;
+          const oc = ch.getAttribute('onclick') || '';
+          if (!oc.includes('openApp(') && !ch.querySelector('[onclick*="openApp("]') && ch.children.length === 0 && !ch.textContent.trim()) {
+            ch.remove();
+          }
+        });
+
+        // 3. 比对现有 .v14-capp-tile，无变化则跳过重建防止闪烁
+        const desiredSig = entries.map(({ app }) => [app.id, app.name, app.v14IconMode, app.v14IconSvg, app.v14IconImg, app.v14IconText].join('~')).join('||');
+        const curTiles = [...grid.querySelectorAll(':scope > .v14-capp-tile')];
+        if (grid.dataset.v14CappSig === desiredSig && curTiles.length === entries.length && nativeCustomNodes.length === 0) {
+          return;
+        }
+        grid.dataset.v14CappSig = desiredSig;
+        curTiles.forEach(t => t.remove());
+
+        // 4. 确保 5 行以上时桌面网格可平滑竖向滚动，不顶出屏幕
+        if (entries.length >= 2 && grid.parentElement) {
+          const pw = grid.parentElement;
+          if (getComputedStyle(pw).overflowY === 'hidden') pw.style.overflowY = 'auto';
+        }
+
+        // 5. 逐个渲染全部自建 App 为独立的 .v14-capp-tile（完全隔离原版拖拽事件）
+        entries.forEach(({ app }) => {
+          const tile = document.createElement('div');
+          tile.className = 'v14-capp-tile';
+          tile.dataset.v14CappId = app.id;
+
+          const box = document.createElement('div');
+          box.className = 'v14-capp-box';
+          if (boxStyleObj) Object.assign(box.style, boxStyleObj);
+          box.innerHTML = this.renderIconInnerHTML(app);
+
+          const lbl = document.createElement('div');
+          lbl.className = 'v14-capp-label';
+          if (lblStyleObj) Object.assign(lbl.style, lblStyleObj);
+          lbl.textContent = app.name || '自建应用';
+
+          tile.appendChild(box);
+          tile.appendChild(lbl);
+
+          // 关键：彻底阻断按下事件冒泡到原版 #homeGrid 拖拽监听器，永不触发“拖动吃图标”！
+          const blockDragBubble = e => { e.stopPropagation(); };
+          tile.addEventListener('touchstart', blockDragBubble, { passive: true });
+          tile.addEventListener('pointerdown', blockDragBubble);
+          tile.addEventListener('mousedown', blockDragBubble);
+
+          tile.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            AIRP.customAppMgr.launchApp(app.id);
+          });
+          tile.addEventListener('contextmenu', e => {
+            if (window.matchMedia('(pointer: fine)').matches) {
+              e.preventDefault(); e.stopPropagation();
+              AIRP.customAppMgr.openIconEditor(app.id);
+            }
+          });
+
+          grid.appendChild(tile);
+        });
+      } finally {
+        _syncingDesk = false;
+      }
     },
 
-    _bindLongPress(el, appId) {
-      if (el.dataset.v14LpBound === '1') return;
-      el.dataset.v14LpBound = '1';
-      let pt = null, sx = 0, sy = 0, fired = false;
-      const cancel = () => clearTimeout(pt);
-
-      el.addEventListener('touchstart', e => {
-        sx = e.touches[0].clientX; sy = e.touches[0].clientY; fired = false;
-        clearTimeout(pt);
-        pt = setTimeout(() => { fired = true; AIRP.customAppMgr.openQuickMenu(appId); }, 460);
-      }, { passive: true });
-      el.addEventListener('touchmove', e => {
-        if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) cancel();
-      }, { passive: true });
-      el.addEventListener('touchend', cancel, { passive: true });
-      el.addEventListener('touchcancel', cancel, { passive: true });
-      el.addEventListener('contextmenu', e => {
-        e.preventDefault(); e.stopPropagation();
-        AIRP.customAppMgr.openQuickMenu(appId);
-      });
-      // 长按触发后阻断本次松手 click，防止后台打开 App
-      el.addEventListener('click', e => {
-        if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; }
-      }, true);
+    // 在管理弹窗内安全调整多个自建 App 的显示先后顺序
+    moveOrder(appId, delta) {
+      const arrays = [AIRP.ws?.customApps, AIRP.meta?.customApps, AIRP.ws?.studioApps, AIRP.meta?.studioApps].filter(Array.isArray);
+      let moved = false;
+      for (const arr of arrays) {
+        const idx = arr.findIndex(a => a && a.id === appId);
+        if (idx === -1) continue;
+        const t = idx + delta;
+        if (t >= 0 && t < arr.length) {
+          const tmp = arr[idx]; arr[idx] = arr[t]; arr[t] = tmp;
+          moved = true;
+        }
+      }
+      if (!moved) return;
+      AIRP.save(true);
+      const grid = this._findDesktopGrid();
+      if (grid) grid.dataset.v14CappSig = '';
+      this.syncDesktopCustomIcons();
+      this.openManagerModal();
     },
 
-    // 桌面长按 / 右键快捷管理窗
-    openQuickMenu(appId) {
-      const entry = this.findEntry(appId); if (!entry) return;
-      const app = entry.app;
+    // ===== 独立「自建 App 管理中心」弹窗 =====
+    openManagerModal() {
+      sweepStuckDragGhosts(true);
+      const list = this.listAll();
       AIRP.ui.openModal(`
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            <div class="v14-capp-row-ico">${this.renderIconInnerHTML(app)}</div>
-            <div style="min-width:0;"><b style="font-size:15px;">${escapeHtml(app.name || '自建应用')}</b><div class="g-sub">自建 App 管理（长按图标随时呼出）</div></div>
-          </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;">
+          <div><b style="font-size:15px;">自建 App 管理 (${list.length})</b><div class="g-sub">换原生同款图标、改名、调顺序或卸载删除</div></div>
           <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <button class="btn" onclick="AIRP.customAppMgr.openIconEditor('${appId}')">🎨 更换图标与修改名称</button>
-          <button class="btn danger" onclick="AIRP.customAppMgr.deleteApp('${appId}')">🗑 彻底卸载删除此 App</button>
-        </div>`);
+        <div class="glass-card" style="max-height:330px;overflow-y:auto;margin-bottom:9px;">
+          ${list.length ? list.map(({ app }, i) => `
+            <div class="g-row" style="gap:8px;">
+              <div class="v14-capp-row-ico">${this.renderIconInnerHTML(app)}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(app.name || '未命名应用')}</div>
+                <div class="g-sub">ID: ${escapeHtml(String(app.id).slice(0, 18))}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
+                ${list.length > 1 ? `<button class="v14-ord-btn" title="前移" onclick="AIRP.customAppMgr.moveOrder('${escapeHtml(app.id)}',-1)" ${i===0?'style="opacity:.32"':''}>↑</button><button class="v14-ord-btn" title="后移" onclick="AIRP.customAppMgr.moveOrder('${escapeHtml(app.id)}',1)" ${i===list.length-1?'style="opacity:.32"':''}>↓</button>` : ''}
+                <button class="ai-photo-btn" onclick="AIRP.customAppMgr.openIconEditor('${escapeHtml(app.id)}')">换图标</button>
+                <button class="ai-photo-btn" style="color:#ff6961;" onclick="AIRP.customAppMgr.askDeleteApp('${escapeHtml(app.id)}')">删除</button>
+              </div>
+            </div>`).join('') : '<div class="g-sub" style="padding:24px 10px;text-align:center;">当前没有已安装的自建 App</div>'}
+        </div>
+        <button class="btn ghost sm" style="width:100%;" onclick="const n=AIRP.customAppMgr.cleanScreenGhosts();showToast(n?'已清理 '+n+' 个卡死残影':'屏幕干净，无残留拖拽图标')">✨ 清理屏幕上卡死的拖拽残影</button>`);
     },
 
-    // 完整「更换图标 & 改名」编辑器
+    cleanScreenGhosts() { return sweepStuckDragGhosts(true); },
+
+    // ===== 更换图标 & 改名编辑器 =====
     openIconEditor(appId) {
       const entry = this.findEntry(appId); if (!entry) return;
       const app = entry.app;
       let initMode = app.v14IconMode;
       if (!initMode) {
         const raw = String(app.icon || '').trim();
-        if (/^(idb:\/\/|data:image|https?:\/\/|blob:)/i.test(raw)) initMode = 'image';
-        else initMode = 'svg';
+        initMode = /^(idb:\/\/|data:image|https?:\/\/|blob:)/i.test(raw) ? 'image' : 'svg';
       }
       this.editDraft = {
-        appId,
-        name: app.name || '自建应用',
-        mode: initMode, // 'svg' | 'image' | 'text'
+        appId, name: app.name || '自建应用', mode: initMode,
         svgKey: app.v14IconSvg || this.guessSvgKey(app),
-        imgUrl: app.v14IconImg || (/^(idb:\/\/|data:image|https?:\/\/|blob:)/i.test(String(app.icon||'')) ? app.icon : ''),
+        imgUrl: app.v14IconImg || (/^(idb:\/\/|data:image|https?:\/\/|blob:)/i.test(String(app.icon || '')) ? app.icon : ''),
         glyph: app.v14IconText || (app.name || 'A').slice(0, 1)
       };
       this._renderIconEditor();
@@ -14558,10 +14728,7 @@ del_habit: 不再适用的旧习惯关键词
 
     _renderIconEditor() {
       const d = this.editDraft; if (!d) return;
-      const previewApp = {
-        name: d.name, v14IconMode: d.mode, v14IconSvg: d.svgKey,
-        v14IconImg: d.imgUrl, v14IconText: d.glyph
-      };
+      const previewApp = { name: d.name, v14IconMode: d.mode, v14IconSvg: d.svgKey, v14IconImg: d.imgUrl, v14IconText: d.glyph };
 
       let tabBody = '';
       if (d.mode === 'svg') {
@@ -14594,11 +14761,11 @@ del_habit: 不再适用的旧习惯关键词
       AIRP.ui.openModal(`
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <b>自定义图标与名称</b>
-          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button>
+          <button class="icon-pill-btn" onclick="AIRP.customAppMgr.openManagerModal()">返回</button>
         </div>
         <div class="v14-preview-wrap">
-          <div class="v14-capp-box v14-fallback-box" id="v14PrevBox">${this.renderIconInnerHTML(previewApp)}</div>
-          <div class="v14-capp-label" id="v14PrevName" style="color:#fff;">${escapeHtml(d.name || '自建应用')}</div>
+          <div class="v14-capp-box" id="v14PrevBox">${this.renderIconInnerHTML(previewApp)}</div>
+          <div class="v14-capp-label" id="v14PrevName">${escapeHtml(d.name || '自建应用')}</div>
         </div>
         <div class="glass-card" style="margin-bottom:8px;">
           <div class="g-row"><span class="g-label">App 名称</span><input class="g-input right" id="v14NameInp" value="${escapeHtml(d.name)}" placeholder="输入名称" oninput="AIRP.customAppMgr.editDraft.name=this.value;document.getElementById('v14PrevName').textContent=this.value.trim()||'自建应用'"></div>
@@ -14610,7 +14777,7 @@ del_habit: 不再适用的旧习惯关键词
         </div>
         <div class="glass-card" style="padding:10px 11px;margin-bottom:10px;">${tabBody}</div>
         <div style="display:flex;gap:7px;">
-          <button class="btn danger sm" onclick="AIRP.customAppMgr.deleteApp('${d.appId}')">删除此App</button>
+          <button class="btn danger sm" onclick="AIRP.customAppMgr.askDeleteApp('${escapeHtml(d.appId)}')">删除此App</button>
           <button class="btn" style="flex:1;" onclick="AIRP.customAppMgr.saveIconEditor()">保存更改</button>
         </div>`);
     },
@@ -14628,8 +14795,7 @@ del_habit: 不再适用的旧习惯关键词
         showToast('正在裁剪高清正方形图标…');
         const dataUrl = await compressIconFile(f);
         const idbKey = await AIRP.db.saveAsset(dataUrl);
-        this.editDraft.imgUrl = idbKey;
-        this.editDraft.mode = 'image';
+        this.editDraft.imgUrl = idbKey; this.editDraft.mode = 'image';
         this._renderIconEditor();
         showToast('图标已上传，点「保存更改」生效');
       } catch (e) { showToast('上传失败: ' + e.message); }
@@ -14643,70 +14809,79 @@ del_habit: 不再适用的旧习惯关键词
       const cleanName = (d.name || '').trim() || app.name || '自建应用';
       app.name = cleanName;
       app.v14IconMode = d.mode;
-      if (d.mode === 'svg') {
-        app.v14IconSvg = d.svgKey;
-        app.icon = makeSvgMarkup(d.svgKey);
-      } else if (d.mode === 'image') {
+      if (d.mode === 'svg') { app.v14IconSvg = d.svgKey; app.icon = makeSvgMarkup(d.svgKey); }
+      else if (d.mode === 'image') {
         if (!d.imgUrl) return showToast('请先上传图片或粘贴图片链接');
-        app.v14IconImg = d.imgUrl;
-        app.icon = d.imgUrl;
+        app.v14IconImg = d.imgUrl; app.icon = d.imgUrl;
       } else {
         app.v14IconText = (d.glyph || cleanName.slice(0, 1)).trim();
         app.icon = app.v14IconText;
       }
       AIRP.save(true);
-      AIRP.ui.closeModal();
-      AIRP.desktop?.render?.();
+      const grid = this._findDesktopGrid();
+      if (grid) grid.dataset.v14CappSig = '';
+      this.syncDesktopCustomIcons();
       this._refreshManagerCards();
+      this.openManagerModal();
       showToast(`「${cleanName}」图标与名称已更新`);
     },
 
-    // 彻底卸载删除自建 App
-    async deleteApp(appId) {
+    // ===== 应用内二次确认真删除（兼容 Android APK WebView） =====
+    askDeleteApp(appId) {
       const entry = this.findEntry(appId); if (!entry) return;
-      const appName = entry.app.name || '该自建 App';
-      if (!confirm(`确定彻底删除自建 App「${appName}」？删除后将从桌面移除且不可恢复。`)) return;
+      const app = entry.app;
+      AIRP.ui.openModal(`
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <div class="v14-capp-row-ico">${this.renderIconInnerHTML(app)}</div>
+          <div><b style="font-size:15px;color:#ff8a84;">确认卸载「${escapeHtml(app.name || '此自建 App')}」？</b><div class="g-sub">将从桌面与存储中彻底移除，不可恢复</div></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button class="btn ghost" style="flex:1;" onclick="AIRP.customAppMgr.openManagerModal()">取消</button>
+          <button class="btn danger" style="flex:1;" onclick="AIRP.customAppMgr.confirmDeleteApp('${escapeHtml(appId)}')">确认彻底删除</button>
+        </div>`);
+    },
 
-      if (Array.isArray(AIRP.ws?.customApps)) {
-        AIRP.ws.customApps = AIRP.ws.customApps.filter(a => a && a.id !== appId);
-      }
-      if (Array.isArray(AIRP.meta?.customApps)) {
-        AIRP.meta.customApps = AIRP.meta.customApps.filter(a => a && a.id !== appId);
-      }
+    async confirmDeleteApp(appId) {
+      const entry = this.findEntry(appId);
+      const appName = entry?.app?.name || '该自建 App';
 
-      // 若该 App 当前正打开着，平滑退回桌面
+      const purgeFromArr = arr => {
+        if (!Array.isArray(arr)) return;
+        for (let i = arr.length - 1; i >= 0; i--) {
+          const it = arr[i];
+          if (it === appId || it === ('capp:' + appId) || it === ('custom:' + appId) || (it && typeof it === 'object' && it.id === appId)) {
+            arr.splice(i, 1);
+          }
+        }
+      };
+
+      purgeFromArr(AIRP.ws?.customApps);
+      purgeFromArr(AIRP.meta?.customApps);
+      purgeFromArr(AIRP.ws?.studioApps);
+      purgeFromArr(AIRP.meta?.studioApps);
+      purgeFromArr(AIRP.ws?.desktopOrder);
+      purgeFromArr(AIRP.ws?.homeOrder);
+      purgeFromArr(AIRP.ws?.homeApps);
+      purgeFromArr(AIRP.ws?.dock);
+      purgeFromArr(AIRP.ws?.dockApps);
+      purgeFromArr(AIRP.meta?.desktopOrder);
+      purgeFromArr(AIRP.meta?.dock);
+
+      _vaultNodeMap.get(appId)?.remove?.();
+      _vaultNodeMap.delete(appId);
+      sweepStuckDragGhosts(true);
+
       const openCustom = document.querySelector('#app-custom.active, [id^="app-capp-"].active');
       if (openCustom && typeof window.goHome === 'function') window.goHome();
 
       await AIRP.save(true);
-      AIRP.ui.closeModal();
+      const grid = this._findDesktopGrid();
+      if (grid) grid.dataset.v14CappSig = '';
       AIRP.desktop?.render?.();
+      this.syncDesktopCustomIcons();
       this._refreshManagerCards();
-      showToast(`已卸载删除「${appName}」`);
-    },
-
-    // 独立「自建 App 管理中心」弹窗（可从设置/外观进入）
-    openManagerModal() {
-      const list = this.listAll();
-      AIRP.ui.openModal(`
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;">
-          <div><b style="font-size:15px;">自建 App 管理 (${list.length})</b><div class="g-sub">可更换图标、重命名或卸载删除（桌面也可直接长按图标）</div></div>
-          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
-        </div>
-        <div class="glass-card" style="max-height:360px;overflow-y:auto;">
-          ${list.length ? list.map(({ app }) => `
-            <div class="g-row" style="gap:9px;">
-              <div class="v14-capp-row-ico">${this.renderIconInnerHTML(app)}</div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(app.name || '未命名应用')}</div>
-                <div class="g-sub">ID: ${escapeHtml(String(app.id).slice(0, 14))}</div>
-              </div>
-              <div style="display:flex;gap:5px;flex-shrink:0;">
-                <button class="ai-photo-btn" onclick="AIRP.customAppMgr.openIconEditor('${app.id}')">换图标</button>
-                <button class="ai-photo-btn" style="color:#ff6961;" onclick="AIRP.customAppMgr.deleteApp('${app.id}')">删除</button>
-              </div>
-            </div>`).join('') : '<div class="g-sub" style="padding:24px 10px;text-align:center;">当前还没有安装自建 App</div>'}
-        </div>`);
+      this.openManagerModal();
+      showToast(`已彻底卸载「${appName}」`);
     },
 
     _refreshManagerCards() {
@@ -14715,16 +14890,37 @@ del_habit: 不再适用的旧习惯关键词
     }
   };
 
-  // ==================== 4. 挂接桌面渲染、设置 App 与外观 App ====================
+  // ==================== 5. 挂接桌面渲染、回主页、设置 App 与外观 App ====================
   if (AIRP.desktop?.render) {
     const _p13DeskRender = AIRP.desktop.render.bind(AIRP.desktop);
     AIRP.desktop.render = function() {
       _p13DeskRender();
-      AIRP.customAppMgr.enhanceDesktopIcons();
+      AIRP.customAppMgr.syncDesktopCustomIcons();
+    };
+  }
+  const _p13GoHome = window.goHome;
+  if (typeof _p13GoHome === 'function') {
+    window.goHome = function(...args) {
+      const r = _p13GoHome.apply(this, args);
+      setTimeout(() => {
+        sweepStuckDragGhosts(true);
+        const g = AIRP.customAppMgr._findDesktopGrid();
+        if (g) g.dataset.v14CappSig = '';
+        AIRP.customAppMgr.syncDesktopCustomIcons();
+      }, 40);
+      return r;
     };
   }
 
-  // 在「设置 App」挂载「自建 App 管理」入口
+  let deskObsRaf = 0;
+  const deskObs = new MutationObserver(() => {
+    if (_syncingDesk || deskObsRaf) return;
+    deskObsRaf = requestAnimationFrame(() => {
+      deskObsRaf = 0;
+      AIRP.customAppMgr.syncDesktopCustomIcons();
+    });
+  });
+
   const _p13SettingsRender = AIRP.settingsApp?.render?.bind(AIRP.settingsApp);
   if (_p13SettingsRender) {
     AIRP.settingsApp.render = function() {
@@ -14737,7 +14933,7 @@ del_habit: 不再适用的旧习惯关键词
         <div class="section-title"><span>自建 App 管理</span><span class="badge">${cnt} 个已安装</span></div>
         <div class="glass-card">
           <div class="g-row" style="cursor:pointer;" onclick="AIRP.customAppMgr.openManagerModal()">
-            <div><div class="g-label">更换自建 App 图标 / 改名 / 卸载删除</div><div class="g-sub">支持极简线标、相册传图与一键删除（桌面长按图标也可直达）</div></div>
+            <div><div class="g-label">更换自建 App 图标 / 调顺序 / 卸载删除</div><div class="g-sub">支持原生同款白线图标、相册传图与一键真删除</div></div>
             <span class="g-sub">管理 ›</span>
           </div>
         </div>`;
@@ -14746,7 +14942,6 @@ del_habit: 不再适用的旧习惯关键词
     };
   }
 
-  // 在「外观 App」也挂载快捷入口（防找不到）
   if (AIRP.themeApp?.render) {
     const _origThemeRender = AIRP.themeApp.render.bind(AIRP.themeApp);
     AIRP.themeApp.render = function() {
@@ -14757,22 +14952,962 @@ del_habit: 不再适用的旧习惯关键词
       const wrap = document.createElement('div'); wrap.id = 'v14ThemeCappRow';
       wrap.innerHTML = `
         <div class="section-title"><span>自建 App 图标定制</span><span class="badge">${cnt} 个</span></div>
-        <div class="glass-card"><div class="g-row" style="cursor:pointer;" onclick="AIRP.customAppMgr.openManagerModal()"><div><div class="g-label">管理自建 App 图标与卸载</div><div class="g-sub">换原生同款白线图标、自定义图片或删除不需要的 App</div></div><span class="g-sub">进入 ›</span></div></div>`;
+        <div class="glass-card"><div class="g-row" style="cursor:pointer;" onclick="AIRP.customAppMgr.openManagerModal()"><div><div class="g-label">管理自建 App 图标、顺序与卸载</div><div class="g-sub">换原生同款白线图标、自定义图片或删除不需要的 App</div></div><span class="g-sub">进入 ›</span></div></div>`;
       box.appendChild(wrap);
     };
   }
 
   function bootPatch14() {
     syncViewportHeight();
-    AIRP.customAppMgr.enhanceDesktopIcons();
-    setTimeout(() => AIRP.customAppMgr.enhanceDesktopIcons(), 150);
+    sweepStuckDragGhosts(true);
+    AIRP.customAppMgr.syncDesktopCustomIcons();
+    const grid = AIRP.customAppMgr._findDesktopGrid();
+    if (grid) deskObs.observe(grid.parentElement || grid, { childList: true, subtree: true });
+    setTimeout(() => AIRP.customAppMgr.syncDesktopCustomIcons(), 180);
   }
   if (AIRP.ws) bootPatch14();
   else document.addEventListener('airp:ready', bootPatch14, { once: true });
 
-  console.log('V2 积木 14【全设备自适应全屏 · 自建App对齐修复/换图标/卸载】加载完成');
+  console.log('V2 积木 14【终版：全设备全屏 · 自建App独立排格与拖拽隔离 · 换图标/排序/APK真删除】加载完成');
 })();
 </script>
 <!-- ==================== 2.0 积木 14 结束 ==================== -->
+<!-- ==================== 2.0 积木 15【修复版：统一桌面拖拽引擎 · 精准直连原生自建App运行器 · 同源防黑屏兜底】（替换旧积木 15） ==================== -->
+<style id="v2-patch15-style">
+  /* ===== 1. 统一桌面网格 & 卡片（内置 App 与自建 App 100% 同构对齐） ===== */
+  #v15NativeVault{display:none!important;position:fixed!important;left:-9999px!important;top:-9999px!important;pointer-events:none!important}
+  .v15-grid-scroll{
+    overflow-y:auto!important;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;padding-bottom:108px!important;box-sizing:border-box!important;
+  }
+  .v15-grid-scroll::-webkit-scrollbar{display:none}
+  .v15-unified-grid{
+    display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    align-content:start!important;justify-items:center!important;
+  }
+  .v15-tile{
+    display:flex!important;flex-direction:column!important;align-items:center!important;
+    justify-content:flex-start!important;gap:6px!important;width:100%!important;
+    min-width:0!important;padding:0!important;margin:0!important;
+    background:transparent!important;border:none!important;box-shadow:none!important;
+    cursor:pointer;position:relative;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    transition:transform .16s ease,opacity .16s ease;
+  }
+  .v15-tile:active{transform:scale(.93)}
+  .v15-tile.v15-dragging-src{opacity:.22!important;transform:scale(.92)!important}
+  .v15-tile.v15-drop-target{transform:scale(1.07)!important}
+  .v15-tile.v15-drop-target .v15-box{
+    box-shadow:0 0 0 2px rgba(255,255,255,.85),0 10px 24px rgba(0,0,0,.4)!important;
+  }
+  .v15-box{
+    position:relative!important;flex-shrink:0!important;box-sizing:border-box!important;
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    overflow:hidden!important;margin:0!important;padding:0!important;
+  }
+  .v15-box.v15-fallback-box{
+    width:58px;height:58px;border-radius:16px;
+    background:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.06));
+    border:1px solid rgba(255,255,255,.24);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 6px 18px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.26);
+  }
+  .v15-box > svg{width:26px;height:26px;display:block}
+  .v15-box > img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+  .v15-lbl{
+    display:block!important;width:100%!important;max-width:72px!important;
+    text-align:center!important;font-size:11.5px;line-height:1.25!important;
+    white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+    writing-mode:horizontal-tb!important;margin:0!important;padding:0!important;
+    color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55);
+  }
+
+  /* 底栏 Dock 统一项 */
+  .v15-dock-slot{
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    background:transparent!important;border:none!important;padding:0!important;margin:0!important;
+    cursor:pointer;position:relative;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    transition:transform .15s ease,opacity .15s ease;
+  }
+  .v15-dock-slot:active{transform:scale(.92)}
+  .v15-dock-slot.v15-dragging-src{opacity:.25!important}
+  .v15-dock-slot.v15-drop-target .v15-box{
+    box-shadow:0 0 0 2px #64d2ff,0 8px 20px rgba(0,0,0,.45)!important;
+    transform:scale(1.08);
+  }
+
+  /* ===== 2. 拖拽单实例浮层 + 顶部操作落点栏 ===== */
+  #v15DragBanner{
+    position:absolute;top:40px;left:12px;right:12px;z-index:330;
+    display:none;flex-direction:column;gap:7px;pointer-events:none;
+  }
+  #v15DragBanner.open{display:flex;animation:pPop .15s ease}
+  .v15-drag-tip{
+    padding:7px 12px;border-radius:14px;text-align:center;
+    background:rgba(16,17,22,.88);border:1px solid rgba(255,255,255,.18);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    color:#f5f5f7;font-size:12px;font-weight:600;
+    box-shadow:0 10px 28px rgba(0,0,0,.48);
+  }
+  .v15-drop-zones{display:flex;gap:8px}
+  .v15-drop-zone{
+    flex:1;padding:9px 10px;border-radius:14px;text-align:center;
+    font-size:12px;font-weight:700;pointer-events:auto;
+    background:rgba(20,22,28,.88);border:1.5px dashed rgba(255,255,255,.32);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    color:#fff;transition:transform .14s,background .14s,border-color .14s;
+  }
+  .v15-drop-zone.del{border-color:rgba(255,69,58,.55);color:#ff948e;background:rgba(48,14,14,.86)}
+  .v15-drop-zone.hover{transform:scale(1.04);background:rgba(100,210,255,.32);border-color:#64d2ff;border-style:solid}
+  .v15-drop-zone.del.hover{background:rgba(255,69,58,.46);border-color:#ff453a;color:#fff}
+
+  #v15DragGhost{
+    position:fixed!important;z-index:9999!important;pointer-events:none!important;
+    transform:translate(-50%,-58%) scale(1.12)!important;
+    opacity:.94!important;filter:drop-shadow(0 14px 28px rgba(0,0,0,.58))!important;
+    will-change:left,top;
+  }
+
+  /* ===== 3. 同源防黑屏兜底运行容器（仅原生通道均不可用时才启用） ===== */
+  #v15CustomAppView{
+    position:absolute;inset:0;z-index:245;display:none;flex-direction:column;
+    background:#0d0e13;color:#f5f5f7;overflow:hidden;
+  }
+  #v15CustomAppView.active{display:flex;animation:pPop .16s ease}
+  .v15-rt-bar{
+    padding:40px 12px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:rgba(16,17,23,.92);border-bottom:1px solid rgba(255,255,255,.1);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);flex-shrink:0;
+  }
+  .v15-rt-btn{
+    padding:5px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.15);
+    background:rgba(255,255,255,.08);color:#f5f5f7;font-size:12px;font-weight:600;
+    cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex-shrink:0;
+  }
+  .v15-rt-btn:active{background:rgba(255,255,255,.22)}
+  .v15-rt-title{
+    flex:1;min-width:0;text-align:center;font-size:14px;font-weight:700;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .v15-rt-body{flex:1;position:relative;min-height:0;background:#0d0e13}
+  #v15CappFrame{width:100%;height:100%;border:none;display:block;background:#0d0e13}
+</style>
+
+<script id="v2-patch15-module">
+(function initV2Patch15DesktopCore() {
+  const frame = document.getElementById('iphoneFrame');
+  if (!frame) return;
+
+  // 停用积木 14 的旧节点接管，保留其全屏适配、换图标弹窗、图标库与真删除功能
+  if (AIRP.customAppMgr) {
+    AIRP.customAppMgr.syncDesktopCustomIcons = () => {};
+    AIRP.customAppMgr.enhanceDesktopIcons = () => {};
+  }
+  document.getElementById('v14NativeCappVault')?.remove();
+
+  // ==================== 1. 工具函数 ====================
+  function collectAllCustomApps() {
+    const seen = new Set(), list = [];
+    const addArr = arr => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach(a => {
+        if (!a || typeof a !== 'object' || !a.id || seen.has(a.id)) return;
+        seen.add(a.id);
+        list.push(a);
+      });
+    };
+    addArr(AIRP.ws?.customApps);
+    addArr(AIRP.meta?.customApps);
+    addArr(AIRP.ws?.studioApps);
+    addArr(AIRP.meta?.studioApps);
+    return list;
+  }
+
+  function findDesktopContainers() {
+    const grid = frame.querySelector('#homeGrid, #desktopGrid, #appGrid, .home-grid, .app-grid, .desktop-grid')
+      || [...frame.querySelectorAll('[onclick*="openApp("]')].find(n => !n.closest('.app-view') && !n.closest('#homeDock, #dockBar, #desktopDock, .dock, .home-dock, .dock-bar'))?.parentElement
+      || null;
+    const dock = frame.querySelector('#homeDock, #dockBar, #desktopDock, .home-dock, .dock-bar, .dock')
+      || [...frame.querySelectorAll('[onclick*="openApp("]')].find(n => !n.closest('.app-view') && (!grid || !grid.contains(n)))?.parentElement
+      || null;
+    return { grid, dock };
+  }
+
+  function parseNativeIdFromNode(el, customIdSet) {
+    if (!el) return '';
+    const d = el.dataset.app || el.dataset.appId || el.dataset.id || '';
+    if (d && !/^capp_|^custom:/i.test(d) && !customIdSet.has(d)) return d;
+    const oc = el.getAttribute('onclick') || el.querySelector('[onclick]')?.getAttribute('onclick') || '';
+    const m = oc.match(/openApp\(\s*['"]([^'"]+)['"]/);
+    if (m && !/^capp_|^custom:/i.test(m[1]) && !customIdSet.has(m[1])) return m[1];
+    return '';
+  }
+
+  function stripDragListenersAttrs(node) {
+    if (!node || node.nodeType !== 1) return;
+    node.removeAttribute('onclick');
+    node.removeAttribute('draggable');
+    node.removeAttribute('onmousedown');
+    node.removeAttribute('ontouchstart');
+    node.querySelectorAll('[onclick],[draggable]').forEach(ch => {
+      ch.removeAttribute('onclick');
+      ch.removeAttribute('draggable');
+    });
+  }
+
+  function ensureVault() {
+    let v = document.getElementById('v15NativeVault');
+    if (!v) {
+      v = document.createElement('div');
+      v.id = 'v15NativeVault';
+      document.body.appendChild(v);
+    }
+    return v;
+  }
+
+  // ==================== 2. 统一桌面引擎 & 原生启动器精准直连 AIRP.v15Desk ====================
+  let _renderingV15 = false;
+  let _nativeCache = new Map();
+  let _styleBlueprint = null;
+  let _capturedNativeCustomOc = new Map();   // appId -> 原版 onclick 字符串
+  let _capturedNativeCustomNode = new Map(); // appId -> 原版完整 DOM 节点（保留 addEventListener 与 el.onclick）
+  let _activeDrag = null;
+  let _lastTouchEndTs = 0;
+
+  const _rawOpenAppBeforeV15 = window.openApp;
+
+  function ensureRuntimeDom() {
+    if (!document.getElementById('v15DragBanner')) {
+      const b = document.createElement('div');
+      b.id = 'v15DragBanner';
+      frame.appendChild(b);
+    }
+    if (!document.getElementById('v15CustomAppView')) {
+      const v = document.createElement('div');
+      v.id = 'v15CustomAppView';
+      v.innerHTML = `
+        <div class="v15-rt-bar">
+          <button type="button" class="v15-rt-btn" id="v15RtBack">‹ 主页</button>
+          <div class="v15-rt-title" id="v15RtTitle">自建应用</div>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <button type="button" class="v15-rt-btn" id="v15RtReload" title="刷新">刷新</button>
+            <button type="button" class="v15-rt-btn" id="v15RtEdit" title="换图标/管理">⚙</button>
+          </div>
+        </div>
+        <div class="v15-rt-body"><iframe id="v15CappFrame" src="about:blank"></iframe></div>`;
+      frame.appendChild(v);
+      document.getElementById('v15RtBack').onclick = () => AIRP.v15Desk.closeCustomApp();
+      document.getElementById('v15RtReload').onclick = () => {
+        if (AIRP.v15Desk.activeRuntimeAppId) AIRP.v15Desk._mountInBuiltinRuntime(AIRP.v15Desk.activeRuntimeAppId);
+      };
+      document.getElementById('v15RtEdit').onclick = () => {
+        const id = AIRP.v15Desk.activeRuntimeAppId;
+        if (id && AIRP.customAppMgr?.openIconEditor) AIRP.customAppMgr.openIconEditor(id);
+      };
+    }
+  }
+
+  AIRP.v15Desk = {
+    activeRuntimeAppId: null,
+    _cachedNativeRunner: null, // 命中一次后记住原生启动通道，后续点击零延迟直开
+
+    ensureState(defaultGridKeys, defaultDockKeys) {
+      if (!AIRP.ws) return { grid: [], dock: [] };
+      if (!AIRP.ws.v15Desk || !Array.isArray(AIRP.ws.v15Desk.grid)) {
+        AIRP.ws.v15Desk = {
+          grid: (defaultGridKeys || []).slice(),
+          dock: (defaultDockKeys || []).slice(0, 4)
+        };
+      }
+      if (!Array.isArray(AIRP.ws.v15Desk.dock)) AIRP.ws.v15Desk.dock = (defaultDockKeys || []).slice(0, 4);
+      return AIRP.ws.v15Desk;
+    },
+
+    reconcileOrder(nativeIds, customApps, defaultDockKeys) {
+      const validSet = new Set([
+        ...nativeIds.map(id => 'native:' + id),
+        ...customApps.map(a => 'capp:' + a.id)
+      ]);
+      const allOrderedDefaults = [
+        ...nativeIds.map(id => 'native:' + id),
+        ...customApps.map(a => 'capp:' + a.id)
+      ];
+      const st = this.ensureState(allOrderedDefaults, defaultDockKeys);
+
+      const seenGrid = new Set(), nextGrid = [];
+      st.grid.forEach(k => { if (validSet.has(k) && !seenGrid.has(k)) { seenGrid.add(k); nextGrid.push(k); } });
+      allOrderedDefaults.forEach(k => { if (!seenGrid.has(k)) { seenGrid.add(k); nextGrid.push(k); } });
+      st.grid = nextGrid;
+
+      const seenDock = new Set(), nextDock = [];
+      st.dock.forEach(k => { if (validSet.has(k) && !seenDock.has(k) && nextDock.length < 4) { seenDock.add(k); nextDock.push(k); } });
+      (defaultDockKeys || []).concat(allOrderedDefaults).forEach(k => {
+        if (nextDock.length < 4 && validSet.has(k) && !seenDock.has(k)) { seenDock.add(k); nextDock.push(k); }
+      });
+      st.dock = nextDock;
+      return st;
+    },
+
+    harvestFromDom(grid, dock, customApps) {
+      const customIdSet = new Set(customApps.map(a => a.id));
+      const harvestedNativeIds = [];
+      const harvestedDockKeys = [];
+      const vault = ensureVault();
+
+      const extractTileMeta = el => {
+        const nid = parseNativeIdFromNode(el, customIdSet);
+        if (!nid) return null;
+        const kids = [...el.children];
+        const boxKid = kids.find(k => k.querySelector('svg, img') || /icon|tile|box/i.test(k.className)) || el;
+        const lblKid = kids.find(k => k !== boxKid && k.textContent.trim().length > 0) || null;
+
+        const boxClone = boxKid.cloneNode(true);
+        stripDragListenersAttrs(boxClone);
+        const boxClass = (boxKid !== el ? boxKid.className : '').replace(/\bv1[45]-\S+/g, '').trim();
+        const lblClass = lblKid ? lblKid.className.replace(/\bv1[45]-\S+/g, '').trim() : '';
+        const label = (lblKid ? lblKid.textContent : el.textContent || '').trim() || nid;
+
+        const csBox = getComputedStyle(boxKid);
+        const boxStyle = parseFloat(csBox.width) >= 36 ? {
+          width: csBox.width, height: csBox.height, borderRadius: csBox.borderRadius,
+          background: csBox.background, border: csBox.border, boxShadow: csBox.boxShadow,
+          backdropFilter: csBox.backdropFilter
+        } : null;
+        const csLbl = lblKid ? getComputedStyle(lblKid) : null;
+        const lblStyle = csLbl ? {
+          fontSize: csLbl.fontSize, fontWeight: csLbl.fontWeight,
+          color: csLbl.color, textShadow: csLbl.textShadow
+        } : null;
+
+        if (!_styleBlueprint && boxStyle && lblStyle) {
+          _styleBlueprint = { boxClass, lblClass, boxStyle, lblStyle };
+        }
+        return {
+          id: nid, label, boxClass, boxHtml: boxClone.innerHTML, lblClass, boxStyle, lblStyle,
+          rawOnclick: el.getAttribute('onclick') || el.querySelector('[onclick]')?.getAttribute('onclick') || ''
+        };
+      };
+
+      // 捕获原版桌面渲染出的自建 App 节点（同时保留 onclick 字符串与带事件监听的真实 DOM 节点）
+      if (grid) {
+        const toVault = [];
+        [...grid.querySelectorAll('*')].forEach(n => {
+          if (n.closest('.v15-tile')) return;
+          const oc = n.getAttribute('onclick') || '';
+          const did = n.dataset.app || n.dataset.appId || n.dataset.cappId || n.dataset.id || '';
+          for (const a of customApps) {
+            if ((oc && oc.includes(a.id) && !oc.includes('v15Desk')) || did === a.id || did === ('capp:' + a.id) || did === ('custom:' + a.id)) {
+              if (oc && oc.includes(a.id)) _capturedNativeCustomOc.set(a.id, oc);
+              toVault.push({ id: a.id, el: n });
+              break;
+            }
+          }
+        });
+
+        [...grid.children].forEach(ch => {
+          if (ch.classList.contains('v15-tile')) return;
+          const meta = extractTileMeta(ch);
+          if (meta && !customIdSet.has(meta.id)) {
+            _nativeCache.set(meta.id, meta);
+            if (!harvestedNativeIds.includes(meta.id)) harvestedNativeIds.push(meta.id);
+          }
+        });
+
+        toVault.forEach(({ id, el }) => {
+          const old = _capturedNativeCustomNode.get(id);
+          if (old && old !== el) old.remove();
+          _capturedNativeCustomNode.set(id, el);
+          vault.appendChild(el);
+        });
+      }
+
+      if (dock) {
+        [...dock.children].forEach(ch => {
+          if (ch.classList.contains('v15-dock-slot')) return;
+          const nid = parseNativeIdFromNode(ch, customIdSet);
+          if (nid && !customIdSet.has(nid)) {
+            if (!_nativeCache.has(nid)) {
+              const meta = extractTileMeta(ch);
+              if (meta) _nativeCache.set(nid, meta);
+            }
+            harvestedDockKeys.push('native:' + nid);
+          }
+        });
+      }
+
+      for (const id of _nativeCache.keys()) {
+        if (!harvestedNativeIds.includes(id)) harvestedNativeIds.push(id);
+      }
+      return { nativeIds: harvestedNativeIds, defaultDockKeys: harvestedDockKeys };
+    },
+
+    buildTileNode(key, customMap, isDock = false) {
+      const isCustom = key.startsWith('capp:');
+      const rawId = key.slice(key.indexOf(':') + 1);
+      const bp = _styleBlueprint || { boxClass: '', lblClass: '', boxStyle: null, lblStyle: null };
+
+      const el = document.createElement('div');
+      el.className = isDock ? 'v15-dock-slot' : 'v15-tile';
+      el.dataset.v15Key = key;
+      el.dataset.v15Zone = isDock ? 'dock' : 'grid';
+
+      const box = document.createElement('div');
+      let labelText = '';
+
+      if (isCustom) {
+        const app = customMap.get(rawId);
+        labelText = app?.name || '自建应用';
+        box.className = (bp.boxClass ? bp.boxClass + ' ' : 'v15-fallback-box ') + 'v15-box';
+        if (bp.boxStyle && !bp.boxClass) Object.assign(box.style, bp.boxStyle);
+        else if (bp.boxStyle) {
+          box.style.width = bp.boxStyle.width;
+          box.style.height = bp.boxStyle.height;
+          box.style.borderRadius = bp.boxStyle.borderRadius;
+        }
+        box.innerHTML = AIRP.customAppMgr?.renderIconInnerHTML ? AIRP.customAppMgr.renderIconInnerHTML(app) : '<span class="v14-capp-glyph">✦</span>';
+      } else {
+        const meta = _nativeCache.get(rawId);
+        labelText = meta?.label || rawId;
+        box.className = (meta?.boxClass ? meta.boxClass + ' ' : (bp.boxClass ? bp.boxClass + ' ' : 'v15-fallback-box ')) + 'v15-box';
+        if (meta?.boxStyle && !meta?.boxClass) Object.assign(box.style, meta.boxStyle);
+        box.innerHTML = meta?.boxHtml || '';
+      }
+
+      el.appendChild(box);
+      if (!isDock) {
+        const lbl = document.createElement('div');
+        lbl.className = (bp.lblClass ? bp.lblClass + ' ' : '') + 'v15-lbl';
+        if (bp.lblStyle && !bp.lblClass) Object.assign(lbl.style, bp.lblStyle);
+        lbl.textContent = labelText;
+        el.appendChild(lbl);
+      }
+
+      this._bindUnifiedGesture(el, key, isDock);
+      return el;
+    },
+
+    renderUnified(grid, dock) {
+      if (!grid) return;
+      ensureRuntimeDom();
+      this.cleanupGhost();
+
+      const customApps = collectAllCustomApps();
+      const customMap = new Map(customApps.map(a => [a.id, a]));
+      const { nativeIds, defaultDockKeys } = this.harvestFromDom(grid, dock, customApps);
+      if (!nativeIds.length && !customApps.length) return;
+
+      const st = this.reconcileOrder(nativeIds, customApps, defaultDockKeys);
+
+      grid.classList.add('v15-unified-grid');
+      if (grid.parentElement) grid.parentElement.classList.add('v15-grid-scroll');
+      grid.innerHTML = '';
+      st.grid.forEach(key => grid.appendChild(this.buildTileNode(key, customMap, false)));
+
+      if (dock) {
+        dock.innerHTML = '';
+        st.dock.forEach(key => dock.appendChild(this.buildTileNode(key, customMap, true)));
+      }
+    },
+
+    // ==================== 3. 统一手势：短按直开 / 划屏流畅 / 长按 360ms 自由拖动零残影 ====================
+    _bindUnifiedGesture(el, key, isDock) {
+      const isCustom = key.startsWith('capp:');
+      el.addEventListener('pointerdown', e => { e.stopPropagation(); });
+
+      const startHold = (startX, startY, isTouch) => {
+        if (_activeDrag) this.cleanupGhost();
+        let moved = false, dragging = false, holdTimer = null;
+        let lastX = startX, lastY = startY;
+        let currentHoverEl = null, currentZoneAct = '';
+
+        const enterDrag = () => {
+          dragging = true;
+          try { navigator.vibrate?.(18); } catch {}
+          el.classList.add('v15-dragging-src');
+
+          document.getElementById('v15DragGhost')?.remove();
+          const ghost = el.cloneNode(true);
+          ghost.id = 'v15DragGhost';
+          ghost.classList.remove('v15-dragging-src');
+          ghost.style.width = Math.max(58, el.offsetWidth) + 'px';
+          ghost.style.left = lastX + 'px';
+          ghost.style.top = lastY + 'px';
+          document.body.appendChild(ghost);
+
+          const banner = document.getElementById('v15DragBanner');
+          if (banner) {
+            banner.innerHTML = isCustom
+              ? `<div class="v15-drop-zones">
+                   <div class="v15-drop-zone" data-v15-act="edit">🎨 拖此换图标/改名</div>
+                   <div class="v15-drop-zone del" data-v15-act="del">🗑 拖此卸载删除</div>
+                 </div>
+                 <div class="v15-drag-tip">拖动可任意换位或移入底栏 · 松手完成</div>`
+              : `<div class="v15-drag-tip">拖动图标任意换位或移入底栏 · 松手完成</div>`;
+            banner.classList.add('open');
+          }
+          _activeDrag = { key, isDock, el, ghost, cleanup: finishCancel };
+        };
+
+        const updateHover = (cx, cy) => {
+          lastX = cx; lastY = cy;
+          if (_activeDrag?.ghost) { _activeDrag.ghost.style.left = cx + 'px'; _activeDrag.ghost.style.top = cy + 'px'; }
+          document.querySelectorAll('.v15-drop-target').forEach(x => x.classList.remove('v15-drop-target'));
+          document.querySelectorAll('.v15-drop-zone.hover').forEach(x => x.classList.remove('hover'));
+          currentHoverEl = null; currentZoneAct = '';
+
+          const hit = document.elementFromPoint(cx, cy);
+          const zone = hit?.closest?.('.v15-drop-zone');
+          if (zone) { zone.classList.add('hover'); currentZoneAct = zone.dataset.v15Act || ''; return; }
+          const targetTile = hit?.closest?.('.v15-tile, .v15-dock-slot');
+          if (targetTile && targetTile !== el) { targetTile.classList.add('v15-drop-target'); currentHoverEl = targetTile; }
+        };
+
+        const cleanupListeners = () => {
+          clearTimeout(holdTimer);
+          if (isTouch) {
+            window.removeEventListener('touchmove', onTouchMove, { capture: true });
+            window.removeEventListener('touchend', onTouchEnd, { capture: true });
+            window.removeEventListener('touchcancel', finishCancel, { capture: true });
+          } else {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+          }
+        };
+
+        const finishCancel = () => { cleanupListeners(); this.cleanupGhost(); };
+
+        const finishCommit = () => {
+          cleanupListeners();
+          const wasDragging = dragging, act = currentZoneAct, hoverEl = currentHoverEl;
+          this.cleanupGhost();
+
+          if (!wasDragging) { if (!moved) this.openItem(key); return; }
+          const rawId = key.slice(key.indexOf(':') + 1);
+          if (act === 'edit' && isCustom) { AIRP.customAppMgr?.openIconEditor?.(rawId); return; }
+          if (act === 'del' && isCustom) { AIRP.customAppMgr?.askDeleteApp?.(rawId); return; }
+          if (hoverEl) {
+            const targetKey = hoverEl.dataset.v15Key, targetIsDock = hoverEl.dataset.v15Zone === 'dock';
+            if (targetKey && targetKey !== key) this.applyDrop(key, isDock, targetKey, targetIsDock);
+          }
+        };
+
+        const onTouchMove = mv => {
+          const t = mv.touches[0]; if (!t) return;
+          if (!dragging) {
+            if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) { moved = true; clearTimeout(holdTimer); }
+            return;
+          }
+          mv.preventDefault(); updateHover(t.clientX, t.clientY);
+        };
+        const onTouchEnd = () => { _lastTouchEndTs = Date.now(); finishCommit(); };
+        const onMouseMove = mv => {
+          if (!dragging) {
+            if (Math.hypot(mv.clientX - startX, mv.clientY - startY) > 8) { moved = true; clearTimeout(holdTimer); }
+            return;
+          }
+          mv.preventDefault(); updateHover(mv.clientX, mv.clientY);
+        };
+        const onMouseUp = () => finishCommit();
+
+        holdTimer = setTimeout(() => { if (!moved) enterDrag(); }, 360);
+        if (isTouch) {
+          window.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+          window.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+          window.addEventListener('touchcancel', finishCancel, { passive: true, capture: true });
+        } else {
+          window.addEventListener('mousemove', onMouseMove);
+          window.addEventListener('mouseup', onMouseUp);
+        }
+      };
+
+      el.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        e.stopPropagation();
+        startHold(e.touches[0].clientX, e.touches[0].clientY, true);
+      }, { passive: true });
+      el.addEventListener('mousedown', e => {
+        if (e.button !== 0 || Date.now() - _lastTouchEndTs < 450) return;
+        e.stopPropagation();
+        startHold(e.clientX, e.clientY, false);
+      });
+      el.addEventListener('contextmenu', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (isCustom && window.matchMedia('(pointer: fine)').matches) AIRP.customAppMgr?.openIconEditor?.(key.slice(5));
+      });
+    },
+
+    cleanupGhost() {
+      document.getElementById('v15DragGhost')?.remove();
+      document.getElementById('v15DragBanner')?.classList.remove('open');
+      document.querySelectorAll('.v15-dragging-src').forEach(x => x.classList.remove('v15-dragging-src'));
+      document.querySelectorAll('.v15-drop-target').forEach(x => x.classList.remove('v15-drop-target'));
+      _activeDrag = null;
+    },
+
+    applyDrop(srcKey, srcIsDock, dstKey, dstIsDock) {
+      const st = AIRP.ws?.v15Desk; if (!st) return;
+      if (!srcIsDock && !dstIsDock) {
+        const from = st.grid.indexOf(srcKey), to = st.grid.indexOf(dstKey);
+        if (from >= 0 && to >= 0 && from !== to) { const [item] = st.grid.splice(from, 1); st.grid.splice(to, 0, item); }
+      } else if (srcIsDock && dstIsDock) {
+        const from = st.dock.indexOf(srcKey), to = st.dock.indexOf(dstKey);
+        if (from >= 0 && to >= 0 && from !== to) { const tmp = st.dock[from]; st.dock[from] = st.dock[to]; st.dock[to] = tmp; }
+      } else if (!srcIsDock && dstIsDock) {
+        const dstIdx = st.dock.indexOf(dstKey);
+        if (dstIdx >= 0) {
+          const existIdx = st.dock.indexOf(srcKey);
+          if (existIdx >= 0) { const tmp = st.dock[existIdx]; st.dock[existIdx] = st.dock[dstIdx]; st.dock[dstIdx] = tmp; }
+          else st.dock[dstIdx] = srcKey;
+          showToast('已更新底栏快捷方式');
+        }
+      } else if (srcIsDock && !dstIsDock) {
+        const srcDockIdx = st.dock.indexOf(srcKey);
+        if (srcDockIdx >= 0) {
+          const existIdx = st.dock.indexOf(dstKey);
+          if (existIdx >= 0) { const tmp = st.dock[existIdx]; st.dock[existIdx] = st.dock[srcDockIdx]; st.dock[srcDockIdx] = tmp; }
+          else st.dock[srcDockIdx] = dstKey;
+        }
+      }
+      AIRP.save(true);
+      AIRP.desktop.render();
+    },
+
+    // ==================== 4. 精准直连 MonoNote 原生自建 App 运行器 + 同源防黑屏兜底 ====================
+    openItem(key) {
+      if (!key) return;
+      if (key.startsWith('native:')) {
+        const nid = key.slice(7), meta = _nativeCache.get(nid);
+        if (typeof window.openApp === 'function') { window.openApp(nid); return; }
+        if (meta?.rawOnclick) { try { (new Function(meta.rawOnclick))(); } catch (e) { console.warn(e); } }
+        return;
+      }
+      if (key.startsWith('capp:')) this.openCustomApp(key.slice(5));
+    },
+
+    // 快照当前屏幕内可见的大视图与 iframe，精准判断是否真的打开了原生运行器
+    _snapVisibleViews() {
+      const vis = new Set(), iframeMeta = new Map();
+      [...frame.children].forEach(ch => {
+        if (!ch || ch.id === 'v15CustomAppView' || ch.id === 'v15DragBanner' || ch.id === 'v13SysBar' || ch.id === 'islandNotifHost' || ch.id === 'commonModal' || ch.id === 'editorModal' || ch.id === 'magLightbox') return;
+        const r = ch.getBoundingClientRect();
+        if (r.width >= 240 && r.height >= 280 && getComputedStyle(ch).display !== 'none' && getComputedStyle(ch).visibility !== 'hidden') {
+          vis.add(ch);
+        }
+      });
+      frame.querySelectorAll('iframe').forEach(ifr => {
+        if (ifr.id === 'v15CappFrame') return;
+        const r = ifr.getBoundingClientRect();
+        iframeMeta.set(ifr, `${r.width > 100 && r.height > 100}|${ifr.src || ''}|${(ifr.srcdoc || '').length}`);
+      });
+      return { vis, iframeMeta };
+    },
+
+    _didNativeRunnerAppear(before) {
+      const after = this._snapVisibleViews();
+      for (const el of after.vis) {
+        if (!before.vis.has(el) && el.id !== 'app-home' && el.id !== 'app-studio') return true;
+      }
+      for (const [ifr, sig] of after.iframeMeta.entries()) {
+        if (sig.startsWith('true|') && before.iframeMeta.get(ifr) !== sig) return true;
+      }
+      return false;
+    },
+
+    // 自动从 AIRP.studio 与全局模块中挖掘原版「打开自建 App」的真实方法列表
+    _discoverNativeRunners() {
+      const runners = [];
+      const seenFn = new Set();
+      const addFn = (label, fn) => {
+        if (typeof fn !== 'function' || seenFn.has(fn)) return;
+        seenFn.add(fn);
+        runners.push({ label, fn });
+      };
+
+      const IGNORE_MODS = new Set(['v15Desk', 'customAppMgr', 'desktopLayout', 'sysBar', 'userSpaceMgr', 'sharedLib', 'manualSum', 'textPhoto', 'db', 'api', 'ui', 'util', 'notify', 'voiceStk', 'summaryEngine']);
+      const DENY_NAME = /(?:del|rem|clear|wipe|reset|export|import|clone|save|edit|rename|toggle|create|add|new|close|hide|back|stop|abort|send|gen|sum|sync|pull|push|render|build|init|boot|ensure|get|list|find|check|has|is|parse|format|clean|sweep|install|copy|share|pack)/i;
+
+      // 1. 解析 AIRP.studio 源码里按钮直接绑定的打开表达式（如 AIRP.studio.xxx / AIRP.capp.xxx / openCustomApp）
+      if (AIRP.studio && typeof AIRP.studio === 'object') {
+        const studioSrc = Object.values(AIRP.studio).filter(v => typeof v === 'function').map(v => String(v)).join('\n');
+        const re = /(AIRP\.[a-zA-Z0-9_]+\.[a-zA-Z0-9_]+|openCustomApp|launchCustomApp|runCustomApp)\s*\(/g;
+        let m;
+        while ((m = re.exec(studioSrc)) !== null) {
+          const path = m[1];
+          const lastPart = path.split('.').pop();
+          if (DENY_NAME.test(lastPart)) continue;
+          if (!/^(open|launch|run|start|show|mount|enter|view|preview)/i.test(lastPart)) continue;
+          try {
+            let ctx = window, obj = window;
+            const parts = path.split('.');
+            for (let i = 0; i < parts.length; i++) {
+              ctx = obj;
+              obj = obj?.[parts[i]];
+            }
+            if (typeof obj === 'function') addFn(path, id => obj.call(ctx, id));
+          } catch {}
+        }
+      }
+
+      // 2. 扫描 AIRP 下的所有原生模块（特别关注 customApps / customApp / capp / runner / studio / desktop）
+      const modKeys = Object.keys(AIRP || {}).sort((a, b) => {
+        const score = k => /capp|customapp|apprunner|runner|studio/i.test(k) ? 0 : 1;
+        return score(a) - score(b);
+      });
+      for (const mk of modKeys) {
+        if (IGNORE_MODS.has(mk)) continue;
+        const mod = AIRP[mk];
+        if (!mod || typeof mod !== 'object') continue;
+        const isCustomMod = /capp|customapp|apprunner|runner/i.test(mk);
+        for (const fk of Object.keys(mod)) {
+          const fn = mod[fk];
+          if (typeof fn !== 'function' || DENY_NAME.test(fk)) continue;
+          const src = String(fn);
+          const nameHit = /^(open|launch|run|start|show|mount|enter|view|preview)/i.test(fk);
+          if (!nameHit) continue;
+          const bodyHit = /customApps|studioApps|iframe|srcdoc|capp|app-custom|customApp/i.test(src);
+          if (isCustomMod || bodyHit || /custom|capp|installed/i.test(fk)) {
+            addFn(`AIRP.${mk}.${fk}`, id => fn.call(mod, id));
+          }
+        }
+      }
+
+      // 3. 全局知名函数名 & 原始 window.openApp
+      ['openCustomApp', 'launchCustomApp', 'runCustomApp', 'openCapp'].forEach(g => {
+        if (typeof window[g] === 'function') addFn(`window.${g}`, id => window[g](id));
+      });
+      if (typeof _rawOpenAppBeforeV15 === 'function') {
+        addFn('openApp(id)', id => _rawOpenAppBeforeV15(id));
+        addFn('openApp(custom:id)', id => _rawOpenAppBeforeV15('custom:' + id));
+      }
+
+      return runners;
+    },
+
+    async openCustomApp(appId) {
+      const app = collectAllCustomApps().find(a => a.id === appId);
+      if (!app) return showToast('未找到该自建 App 数据');
+
+      const waitPaint = () => new Promise(r => setTimeout(r, 45));
+
+      const attempt = async (label, invoker) => {
+        const before = this._snapVisibleViews();
+        try {
+          const res = invoker();
+          if (res && typeof res.then === 'function') await res;
+          await waitPaint();
+          if (this._didNativeRunnerAppear(before)) {
+            console.log('[V15] 原生运行器命中:', label);
+            return true;
+          }
+        } catch (e) { console.warn('[V15] 通道尝试跳过:', label, e); }
+        return false;
+      };
+
+      // 0. 优先复用已验证成功的原生启动器（第二次起瞬间秒开）
+      if (this._cachedNativeRunner) {
+        if (await attempt('cached:' + this._cachedNativeRunner.label, () => this._cachedNativeRunner.fn(appId))) return;
+        this._cachedNativeRunner = null;
+      }
+
+      // 1. 尝试原版桌面节点捕获的 onclick
+      const capOc = _capturedNativeCustomOc.get(appId);
+      if (capOc && await attempt('capturedOnclick', () => (new Function(capOc))())) return;
+
+      // 2. 尝试原版保留在隐藏库中的真实桌面节点（触发其 addEventListener / el.onclick）
+      const capNode = _capturedNativeCustomNode.get(appId);
+      if (capNode && await attempt('capturedNodeClick', () => capNode.click())) return;
+
+      // 3. 逐一探测自动挖掘到的 MonoNote 原生运行器方法
+      const runners = this._discoverNativeRunners();
+      for (const r of runners) {
+        if (await attempt(r.label, () => r.fn(appId))) {
+          this._cachedNativeRunner = r;
+          return;
+        }
+      }
+
+      // 4. 所有原生通道均未触发时，才启用「同源防黑屏兜底运行器」
+      this._mountInBuiltinRuntime(appId);
+    },
+
+    _buildAppHtmlDoc(app) {
+      let htmlRaw = '';
+      for (const k of ['html', 'code', 'srcdoc', 'content', 'source', 'markup', 'body', 'template']) {
+        if (typeof app[k] === 'string' && app[k].trim()) { htmlRaw = app[k].trim(); break; }
+      }
+      if (!htmlRaw && app.files && typeof app.files === 'object') {
+        htmlRaw = app.files['index.html'] || Object.values(app.files).find(v => typeof v === 'string' && /<html|<div|<body/i.test(v)) || '';
+      }
+      htmlRaw = htmlRaw
+        .replace(/^```(?:html|htm)?\s*\n?/i, '').replace(/\n?```\s*$/i, '')
+        .replace(/^<custom_app\b[^>]*>/i, '').replace(/<\/custom_app>\s*$/i, '').trim();
+
+      const cssExtra = [app.css, app.style, app.styles, app.files?.['style.css']].filter(x => typeof x === 'string' && x.trim()).join('\n');
+      const jsExtra = [app.js, app.script, app.scripts, app.files?.['app.js']].filter(x => typeof x === 'string' && x.trim()).join('\n');
+
+      const bridgeScript = `<script>
+(function(){
+  try {
+    var P = window.parent;
+    if (P && P.AIRP) {
+      window.AIRP = P.AIRP;
+      if (P.showToast) window.showToast = function(){ return P.showToast.apply(P, arguments); };
+      if (P.escapeHtml) window.escapeHtml = function(){ return P.escapeHtml.apply(P, arguments); };
+      if (P.resolveAsset) window.resolveAsset = function(){ return P.resolveAsset.apply(P, arguments); };
+      if (P.SVG) window.SVG = P.SVG;
+      window.goHome = function(){ P.AIRP.v15Desk.closeCustomApp(); };
+      window.openApp = function(){ P.AIRP.v15Desk.closeCustomApp(); return P.openApp && P.openApp.apply(P, arguments); };
+    }
+  } catch(e) {}
+  window.addEventListener('error', function(ev){
+    var box = document.getElementById('__v15ErrBar');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = '__v15ErrBar';
+      box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;padding:8px 10px;border-radius:10px;background:rgba(180,30,30,.92);color:#fff;font:12px/1.4 monospace;word-break:break-all;';
+      (document.body || document.documentElement).appendChild(box);
+    }
+    box.textContent = 'App 运行错误: ' + (ev.message || '未知错误');
+  });
+})();
+<\/script>`;
+
+      if (!htmlRaw && !jsExtra) {
+        const keys = Object.keys(app || {}).join(', ');
+        return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:24px;background:#0d0e13;color:#f5f5f7;font-family:-apple-system,sans-serif;line-height:1.6}code{background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px}</style></head><body><h3>未读取到自建 App 的页面代码</h3><p>对象字段：<code>${escapeHtml(keys)}</code></p><p>可前往「AI 创作 → 自建App」打开或重新安装。</p></body></html>`;
+      }
+
+      if (/<html[\s>]|<!doctype/i.test(htmlRaw)) {
+        let doc = htmlRaw;
+        if (cssExtra) doc = doc.replace(/<\/head>/i, `<style>${cssExtra}</style></head>`);
+        if (/<head[\s>]/i.test(doc)) doc = doc.replace(/<head([^>]*)>/i, `<head$1>${bridgeScript}`);
+        else doc = bridgeScript + doc;
+        if (jsExtra) doc = doc.replace(/<\/body>/i, `<script>${jsExtra.replace(/<\/script>/gi, '<\\/script>')}<\/script></body>`);
+        return doc;
+      }
+
+      return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">${bridgeScript}<style>html,body{margin:0;padding:0;min-height:100%;background:#0d0e13;color:#f5f5f7;font-family:-apple-system,"PingFang SC",sans-serif;box-sizing:border-box}*,*::before,*::after{box-sizing:inherit}${cssExtra}</style></head><body>${htmlRaw}${jsExtra ? `<script>${jsExtra.replace(/<\/script>/gi, '<\\/script>')}<\/script>` : ''}</body></html>`;
+    },
+
+    // 同源 about:blank 写入：彻底避免 APK WebView 下 srcdoc 跨源导致 AIRP / localStorage 报错黑屏
+    _mountInBuiltinRuntime(appId) {
+      ensureRuntimeDom();
+      const app = collectAllCustomApps().find(a => a.id === appId);
+      if (!app) return;
+      this.activeRuntimeAppId = appId;
+      document.getElementById('v15RtTitle').textContent = app.name || '自建应用';
+      const view = document.getElementById('v15CustomAppView');
+      const bodyWrap = view.querySelector('.v15-rt-body');
+      view.classList.add('active');
+
+      // 每次重建干净同源 iframe，防止旧全局脚本冲突
+      bodyWrap.innerHTML = '<iframe id="v15CappFrame" src="about:blank"></iframe>';
+      const ifr = document.getElementById('v15CappFrame');
+      const htmlDoc = this._buildAppHtmlDoc(app);
+
+      try {
+        const doc = ifr.contentDocument || ifr.contentWindow?.document;
+        if (doc) {
+          doc.open();
+          doc.write(htmlDoc);
+          doc.close();
+          return;
+        }
+      } catch (e) { console.warn('[V15] 同源写入回退到 srcdoc:', e); }
+      ifr.srcdoc = htmlDoc;
+    },
+
+    closeCustomApp() {
+      const v = document.getElementById('v15CustomAppView');
+      if (v) v.classList.remove('active');
+      const bodyWrap = v?.querySelector('.v15-rt-body');
+      if (bodyWrap) bodyWrap.innerHTML = '<iframe id="v15CappFrame" src="about:blank"></iframe>';
+      this.activeRuntimeAppId = null;
+    }
+  };
+
+  // ==================== 5. 挂接桌面渲染、切页与积木 14 管理回调 ====================
+  if (AIRP.desktop?.render) {
+    const _prevDeskRender = AIRP.desktop.render.bind(AIRP.desktop);
+    AIRP.desktop.render = function() {
+      if (_renderingV15) return;
+      _renderingV15 = true;
+      try {
+        _prevDeskRender();
+        const { grid, dock } = findDesktopContainers();
+        AIRP.v15Desk.renderUnified(grid, dock);
+      } finally {
+        _renderingV15 = false;
+      }
+    };
+  }
+
+  if (AIRP.customAppMgr) {
+    const _p14SaveIco = AIRP.customAppMgr.saveIconEditor?.bind(AIRP.customAppMgr);
+    if (_p14SaveIco) {
+      AIRP.customAppMgr.saveIconEditor = function() { _p14SaveIco(); AIRP.desktop?.render?.(); };
+    }
+    const _p14Del = AIRP.customAppMgr.confirmDeleteApp?.bind(AIRP.customAppMgr);
+    if (_p14Del) {
+      AIRP.customAppMgr.confirmDeleteApp = async function(appId) {
+        if (AIRP.v15Desk.activeRuntimeAppId === appId) AIRP.v15Desk.closeCustomApp();
+        if (AIRP.ws?.v15Desk) {
+          AIRP.ws.v15Desk.grid = (AIRP.ws.v15Desk.grid || []).filter(k => k !== 'capp:' + appId);
+          AIRP.ws.v15Desk.dock = (AIRP.ws.v15Desk.dock || []).filter(k => k !== 'capp:' + appId);
+        }
+        _capturedNativeCustomNode.get(appId)?.remove?.();
+        _capturedNativeCustomNode.delete(appId);
+        _capturedNativeCustomOc.delete(appId);
+        await _p14Del(appId);
+        AIRP.desktop?.render?.();
+      };
+    }
+    AIRP.customAppMgr.moveOrder = function(appId, delta) {
+      const st = AIRP.ws?.v15Desk;
+      if (st?.grid) {
+        const key = 'capp:' + appId, idx = st.grid.indexOf(key), t = idx + delta;
+        if (idx >= 0 && t >= 0 && t < st.grid.length) {
+          const tmp = st.grid[idx]; st.grid[idx] = st.grid[t]; st.grid[t] = tmp;
+          AIRP.save(true); AIRP.desktop?.render?.(); AIRP.customAppMgr.openManagerModal();
+        }
+      }
+    };
+  }
+
+  const _p14OpenApp = window.openApp;
+  if (typeof _p14OpenApp === 'function') {
+    window.openApp = function(...args) {
+      AIRP.v15Desk.cleanupGhost();
+      AIRP.v15Desk.closeCustomApp();
+      return _p14OpenApp.apply(this, args);
+    };
+  }
+  const _p14GoHome = window.goHome;
+  if (typeof _p14GoHome === 'function') {
+    window.goHome = function(...args) {
+      AIRP.v15Desk.cleanupGhost();
+      AIRP.v15Desk.closeCustomApp();
+      const r = _p14GoHome.apply(this, args);
+      setTimeout(() => AIRP.desktop?.render?.(), 30);
+      return r;
+    };
+  }
+
+  window.addEventListener('blur', () => AIRP.v15Desk.cleanupGhost());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) AIRP.v15Desk.cleanupGhost(); });
+
+  function bootPatch15() {
+    ensureRuntimeDom();
+    AIRP.desktop?.render?.();
+    setTimeout(() => AIRP.desktop?.render?.(), 160);
+  }
+  if (AIRP.ws) bootPatch15();
+  else document.addEventListener('airp:ready', bootPatch15, { once: true });
+
+  console.log('V2 积木 15【修复版：统一桌面拖拽 · 直连原生自建App运行器 · 同源防黑屏】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 15 结束 ==================== -->
 </body>
 </html>
