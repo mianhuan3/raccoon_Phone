@@ -14174,7 +14174,7 @@ del_habit: 不再适用的旧习惯关键词
       box-sizing:border-box!important;
     }
   }
-  @media (max-height:560px) and (hover:none){
+  @media (min-width:601px) and (max-height:560px) and (hover:none){
     html,body{height:var(--v14-vh,100dvh)!important;overflow:hidden!important;display:flex!important;align-items:center!important;justify-content:center!important}
     #iphoneFrame{
       position:relative!important;width:min(420px,96vw)!important;
@@ -15909,5 +15909,1277 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 2.0 积木 15 结束 ==================== -->
+<!-- ==================== 2.0 积木 16【酒馆级增强世界书 · 上下文窗口全量/A自填/B未总结 · 线下底部权重修复】（粘贴在 积木 15 后、</body> 正上方） ==================== -->
+<style id="v2-patch16-style">
+  /* 1. 世界书紧凑编辑头部 & 折叠高级区 */
+  .v16-wb-head{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+  .v16-wb-row2{display:grid;grid-template-columns:1.25fr auto;gap:6px;align-items:center}
+  .v16-wb-depth{
+    display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;
+    padding:5px 8px;border-radius:10px;background:rgba(100,210,255,.08);border:1px solid rgba(100,210,255,.24);
+  }
+  .v16-d-chips{display:inline-flex;gap:4px;align-items:center}
+  .v16-d-chip{
+    padding:2px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.08);color:#e8eaef;font-size:11px;font-weight:600;cursor:pointer;
+  }
+  .v16-d-chip:active,.v16-d-chip.on{background:#fff;color:#000;border-color:#fff}
+  .v16-adv-tog{
+    width:100%;display:flex;justify-content:space-between;align-items:center;
+    padding:5px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.05);color:rgba(245,245,247,.78);font-size:11.5px;cursor:pointer;
+  }
+  .v16-adv-box{
+    display:none;flex-direction:column;gap:6px;padding:7px 8px;border-radius:10px;
+    background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);
+  }
+  .v16-adv-box.open{display:flex}
+  .v16-mini-sel{
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);
+    border-radius:9px;padding:5px 8px;color:#f5f5f7;font-size:12px;outline:none;font-family:inherit;
+  }
+  .v16-mini-sel option{background:#181920;color:#f5f5f7}
+  .v16-tag-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center}
+  .v16-tag{
+    font-size:9.5px;padding:1.5px 6px;border-radius:5px;letter-spacing:.2px;
+    background:rgba(255,255,255,.09);color:rgba(245,245,247,.8);
+  }
+  .v16-tag.pos{background:rgba(100,210,255,.14);color:#8adfff}
+  .v16-tag.depth{background:rgba(191,90,242,.18);color:#e0b3ff}
+  .v16-tag.bot{background:rgba(255,159,10,.18);color:#ffc56b}
+  .v16-tag.const{background:rgba(48,209,88,.18);color:#8ef0a9}
+  .v16-tag.ch{background:rgba(255,255,255,.12);color:#d7dae0}
+
+  /* 2. 上下文窗口卡片辅助 */
+  .v16-ctx-live{
+    font-size:11.5px;line-height:1.45;padding:7px 10px;border-radius:10px;
+    background:rgba(100,210,255,.09);border:1px solid rgba(100,210,255,.22);color:#c7edff;
+  }
+  .v16-warn-bar{
+    font-size:11px;line-height:1.4;padding:6px 9px;border-radius:9px;
+    background:rgba(255,159,10,.13);border:1px solid rgba(255,159,10,.32);color:#ffd28c;
+  }
+  .v16-pill-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+  .v16-diag-item{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);margin-bottom:6px}
+</style>
+
+<script id="v2-patch16-module">
+(function initV2Patch16() {
+  const parseNum = (v, fb) => {
+    if (v === '' || v === null || v === undefined) return fb;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  };
+  const clampInt = (v, min, max, fb) => Math.max(min, Math.min(max, Math.round(parseNum(v, fb))));
+  const splitKeys = s => String(s || '').split(/[,，、\r\n]/).map(x => x.trim()).filter(Boolean);
+
+  const POS_META = {
+    before_char: { label: '角色卡前 (↑Char)', short: '↑Char', cls: 'pos', header: '【世界观与背景前提——以下设定为故事既定事实，请在回复中自然遵循】' },
+    after_char:  { label: '角色卡后 (↓Char)', short: '↓Char', cls: 'pos', header: '【关键角色与关系设定——请在回复中严格遵守】' },
+    after_mem:   { label: '记忆后 (原默认)',   short: '记忆后', cls: '',    header: '【触发的世界书设定——以下事实前提严禁遗忘或违背】' },
+    bottom:      { label: '底部动态区 (高权)', short: '底部高权', cls: 'bot', header: '【高权重核心设定与硬性规则——请在本轮回复中严格执行】' },
+    at_depth:    { label: '@D 按深度插入',     short: '@D',    cls: 'depth', header: '【当前剧情相关设定——请严格贴合以下事实进行回复】' }
+  };
+  const CH_LABEL = { both: '双端通用', online: '仅线上', offline: '仅线下' };
+
+  let _tokSeq = 0;
+  const _pendingCtxMap = new Map();
+  const _pendingOnlineTokenByChar = new Map();
+
+  function msgToOfflinePlain(m) {
+    if (!m) return '';
+    return String(m.swipes ? (m.swipes[m.swipeIndex || 0]?.content || '') : (m.content || ''))
+      .replace(/<(native_think|preset_think|think|thinking|cog_update)>[\s\S]*?<\/\1>/gi, '')
+      .trim();
+  }
+
+  function matchSingleKey(hayRaw, hayLower, key, useRegex, caseSensitive) {
+    if (!key) return false;
+    if (useRegex) {
+      try {
+        return new RegExp(key, caseSensitive ? '' : 'i').test(hayRaw);
+      } catch { /* 非法正则自动降级为字面匹配，避免报错中断 */ }
+    }
+    return caseSensitive ? hayRaw.includes(key) : hayLower.includes(key.toLowerCase());
+  }
+
+  function removeFromMergedTop(content, blockStr) {
+    if (!content || !blockStr) return content;
+    const sep = '\n\n---\n\n';
+    if (content === blockStr) return '';
+    if (content.endsWith(sep + blockStr)) return content.slice(0, -(sep + blockStr).length);
+    if (content.startsWith(blockStr + sep)) return content.slice((blockStr + sep).length);
+    const mid = sep + blockStr + sep;
+    const i = content.indexOf(mid);
+    if (i >= 0) return content.slice(0, i) + sep + content.slice(i + mid.length);
+    return content.replace(blockStr, '').replace(/(\n\n---\n\n){2,}/g, sep).trim();
+  }
+
+  // ==================== 1. 核心引擎 AIRP.v16CtxWb ====================
+  AIRP.v16CtxWb = {
+    getWbDefaults(wsRef = AIRP.ws) {
+      if (!wsRef) return { onlineScanDepth: 24, offlineScanDepth: 6, defaultSticky: 2, strongWrap: true, offlineScanLinkedOnline: true, offlineScanSlotNotes: true };
+      if (!wsRef.wbDefaults) {
+        wsRef.wbDefaults = { onlineScanDepth: 24, offlineScanDepth: 6, defaultSticky: 2, strongWrap: true, offlineScanLinkedOnline: true, offlineScanSlotNotes: true };
+      }
+      return wsRef.wbDefaults;
+    },
+
+    getGlobalCtxDefaults(wsRef = AIRP.ws) {
+      if (!wsRef) return { online: { mode: 'full', recentCount: 60, overlapCount: 8 }, offline: { mode: 'full', recentCount: 16, overlapCount: 4, mergeSystemCompat: false } };
+      if (!wsRef.globalCtxDefaults) {
+        wsRef.globalCtxDefaults = {
+          online:  { mode: 'full', recentCount: 60, overlapCount: 8 },
+          offline: { mode: 'full', recentCount: 16, overlapCount: 4, mergeSystemCompat: false }
+        };
+      }
+      if (!wsRef.globalCtxDefaults.online) wsRef.globalCtxDefaults.online = { mode: 'full', recentCount: 60, overlapCount: 8 };
+      if (!wsRef.globalCtxDefaults.offline) wsRef.globalCtxDefaults.offline = { mode: 'full', recentCount: 16, overlapCount: 4, mergeSystemCompat: false };
+      return wsRef.globalCtxDefaults;
+    },
+
+    // 独立存在 ch.ctxCfgOnline / ch.ctxCfgOffline 上，不被其他聊天设置重写覆盖
+    getCtxCfg(channel, charId, wsRef = AIRP.ws) {
+      const ch = wsRef?.characters?.find(c => c.id === charId);
+      const defs = this.getGlobalCtxDefaults(wsRef)[channel === 'offline' ? 'offline' : 'online'];
+      const field = channel === 'offline' ? 'ctxCfgOffline' : 'ctxCfgOnline';
+      if (!ch) return { ...defs };
+      if (!ch[field]) ch[field] = { ...defs };
+      return ch[field];
+    },
+
+    syncGlobalCtx(channel) {
+      const cid = channel === 'offline' ? AIRP.offline?.charId : AIRP.runtime?.activeChatCharId;
+      if (!cid || !AIRP.ws) return;
+      const snap = structuredClone(this.getCtxCfg(channel, cid));
+      const field = channel === 'offline' ? 'ctxCfgOffline' : 'ctxCfgOnline';
+      this.getGlobalCtxDefaults()[channel === 'offline' ? 'offline' : 'online'] = structuredClone(snap);
+      (AIRP.ws.characters || []).forEach(c => { c[field] = structuredClone(snap); });
+      AIRP.save();
+      showToast(`已同步「${channel === 'offline' ? '线下' : '线上'}上下文窗口」设置到全部角色`);
+    },
+
+    // 计算某条消息列表在当前 A/B 模式下会保留哪些消息
+    computeCtxStats(channel, charId, slotOrBranch, wsRef = AIRP.ws) {
+      const cfg = this.getCtxCfg(channel, charId, wsRef);
+      const rawMsgs = slotOrBranch?.messages || [];
+      const sumCnt = Math.max(0, Math.min(rawMsgs.length, Number(slotOrBranch?.summarizedCount || 0)));
+      const passTs = channel === 'online' ? (wsRef?.chatConfig?.showTimestamps !== false) : false;
+
+      const isEff = m => {
+        if (channel === 'offline') return Boolean(msgToOfflinePlain(m));
+        return Boolean(AIRP.chat._buildApiItem(m, passTs));
+      };
+      const effTotal = rawMsgs.filter(isEff).length;
+
+      let keptRaw = rawMsgs;
+      if (cfg.mode === 'recent') {
+        const n = clampInt(cfg.recentCount, 1, 9999, channel === 'offline' ? 16 : 60);
+        const effIdxs = [];
+        for (let i = 0; i < rawMsgs.length; i++) if (isEff(rawMsgs[i])) effIdxs.push(i);
+        const cutPos = Math.max(0, effIdxs.length - n);
+        const startRaw = effIdxs.length ? effIdxs[cutPos] : 0;
+        keptRaw = rawMsgs.slice(startRaw);
+      } else if (cfg.mode === 'unsummarized') {
+        const ov = clampInt(cfg.overlapCount, 0, 200, channel === 'offline' ? 4 : 8);
+        keptRaw = rawMsgs.slice(Math.max(0, sumCnt - ov));
+      }
+      const effKept = keptRaw.filter(isEff).length;
+      const memCount = (wsRef?.memories || []).filter(m => m.enabled && (m.charId === charId || m.charId === 'global')).length;
+      return { rawTotal: rawMsgs.length, effTotal, effKept, keptRaw, sumCnt, memCount, cfg };
+    },
+
+    sliceOfflineHist(charId, slot, histSlice, wsRef = AIRP.ws) {
+      const cfg = this.getCtxCfg('offline', charId, wsRef);
+      if (!cfg.mode || cfg.mode === 'full') return histSlice;
+      if (cfg.mode === 'recent') {
+        const n = clampInt(cfg.recentCount, 1, 9999, 16);
+        const effIdxs = [];
+        for (let i = 0; i < histSlice.length; i++) if (msgToOfflinePlain(histSlice[i])) effIdxs.push(i);
+        if (effIdxs.length <= n) return histSlice;
+        return histSlice.slice(effIdxs[effIdxs.length - n]);
+      }
+      if (cfg.mode === 'unsummarized') {
+        const ov = clampInt(cfg.overlapCount, 0, 200, 4);
+        const cut = Math.max(0, Math.min(histSlice.length, Number(slot?.summarizedCount || 0)));
+        return histSlice.slice(Math.max(0, cut - ov));
+      }
+      return histSlice;
+    },
+
+    getOnlineKeepApiCount(charId, branch, histFull, passTs, wsRef = AIRP.ws) {
+      const cfg = this.getCtxCfg('online', charId, wsRef);
+      const countApi = arr => arr.reduce((acc, m) => acc + (AIRP.chat._buildApiItem(m, passTs) ? 1 : 0), 0);
+      const totalApi = countApi(histFull);
+      if (!cfg.mode || cfg.mode === 'full') return { totalApi, keepApi: totalApi };
+      if (cfg.mode === 'recent') {
+        const n = clampInt(cfg.recentCount, 1, 9999, 60);
+        return { totalApi, keepApi: Math.min(totalApi, n) };
+      }
+      if (cfg.mode === 'unsummarized') {
+        const ov = clampInt(cfg.overlapCount, 0, 200, 8);
+        const cut = Math.max(0, Math.min(histFull.length, Number(branch?.summarizedCount || 0)));
+        const keepRaw = histFull.slice(Math.max(0, cut - ov));
+        return { totalApi, keepApi: Math.min(totalApi, countApi(keepRaw)) };
+      }
+      return { totalApi, keepApi: totalApi };
+    },
+
+    // ===== 评估增强世界书命中 + 粘性状态维护 + 分槽打包 =====
+    evaluateWorldbooks(channel, charId, subId, histFull, wsRef = AIRP.ws, opts = {}) {
+      const ch = wsRef?.characters?.find(c => c.id === charId);
+      const defs = this.getWbDefaults(wsRef);
+      const mutateSticky = Boolean(opts.mutateSticky);
+      const scopeKey = `${channel}:${charId}:${subId || 'default'}`;
+
+      if (!wsRef.wbStickyState) wsRef.wbStickyState = {};
+      const stickyMap = mutateSticky
+        ? (wsRef.wbStickyState[scopeKey] || (wsRef.wbStickyState[scopeKey] = {}))
+        : (wsRef.wbStickyState[scopeKey] || {});
+
+      // 按扫描深度缓存纯文本（避免重复拼接）
+      const plainList = channel === 'offline'
+        ? (histFull || []).map(msgToOfflinePlain).filter(Boolean)
+        : (histFull || []).filter(m => m && m.kind !== 'easter').map(m => AIRP.util.msgToPlain(m)).filter(Boolean);
+
+      let extraTail = '';
+      if (channel === 'offline') {
+        if (defs.offlineScanSlotNotes !== false && opts.slotNotes?.length) {
+          extraTail += '\n' + opts.slotNotes.filter(n => n.enabled && n.content?.trim()).map(n => `${n.title || ''} ${n.content}`).join('\n');
+        }
+        if (defs.offlineScanLinkedOnline !== false && opts.linkedOnlineMsgs?.length) {
+          extraTail += '\n' + opts.linkedOnlineMsgs.map(m => AIRP.util.msgToPlain(m)).join('\n');
+        }
+      }
+
+      const hayCache = new Map();
+      const getHay = depth => {
+        const d = clampInt(depth, 1, 200, channel === 'offline' ? 6 : 24);
+        if (!hayCache.has(d)) {
+          const raw = plainList.slice(-d).join('\n') + extraTail;
+          hayCache.set(d, { raw, lower: raw.toLowerCase() });
+        }
+        return hayCache.get(d);
+      };
+
+      const hits = [];
+      (wsRef.worldbooks || []).forEach(wb => {
+        if (!wb?.enabled || (wb.scope !== 'global' && wb.scope !== charId)) return;
+        const wbCh = wb.channel && wb.channel !== 'inherit' ? wb.channel : 'both';
+
+        (wb.entries || []).forEach((e, idx) => {
+          if (!e || e.enabled === false || !String(e.content || '').trim()) return;
+          const eCh = e.channel || wbCh || 'both';
+          if (eCh !== 'both' && eCh !== channel) return;
+
+          const entryKey = `${wb.id}:${e.id || idx}`;
+          const keys = (e.keys || []).map(k => String(k || '').trim()).filter(Boolean);
+          const isConst = Boolean(e.constant) || !keys.length;
+          const scanD = clampInt(e.scanDepth, 1, 200, clampInt(wb.scanDepth, 1, 200, channel === 'offline' ? defs.offlineScanDepth : defs.onlineScanDepth));
+          const maxSticky = clampInt(e.sticky, 0, 20, clampInt(defs.defaultSticky, 0, 20, 2));
+
+          let reason = '', stickyLeft = 0;
+          if (isConst) {
+            reason = 'constant';
+          } else {
+            const hay = getHay(scanD);
+            const priHit = keys.some(k => matchSingleKey(hay.raw, hay.lower, k, e.useRegex, e.caseSensitive));
+            const secKeys = (e.secondaryKeys || []).map(k => String(k || '').trim()).filter(Boolean);
+            const secHit = !secKeys.length || secKeys.some(k => matchSingleKey(hay.raw, hay.lower, k, e.useRegex, e.caseSensitive));
+            if (priHit && secHit) {
+              reason = 'keyword';
+              stickyLeft = maxSticky;
+              if (mutateSticky) {
+                if (maxSticky > 0) stickyMap[entryKey] = maxSticky;
+                else delete stickyMap[entryKey];
+              }
+            } else if ((stickyMap[entryKey] || 0) > 0) {
+              reason = 'sticky';
+              stickyLeft = stickyMap[entryKey];
+              if (mutateSticky) {
+                if (stickyLeft - 1 > 0) stickyMap[entryKey] = stickyLeft - 1;
+                else delete stickyMap[entryKey];
+              }
+            }
+          }
+
+          if (!reason) return;
+
+          const pos = POS_META[e.position] ? e.position : 'after_mem';
+          const depth = clampInt(e.depth, 0, 20, 2);
+          const role = ['system', 'user', 'assistant'].includes(e.role) ? e.role : 'system';
+          const order = parseNum(e.order, 100);
+          const strongWrap = (e.strongWrap === true || e.strongWrap === false)
+            ? e.strongWrap
+            : ((wb.strongWrap === true || wb.strongWrap === false) ? wb.strongWrap : (defs.strongWrap !== false));
+
+          const rendered = ch ? AIRP.replaceMacros(e.content, ch) : e.content;
+          hits.push({
+            wbName: wb.name || '世界书',
+            comment: e.comment || '',
+            content: rendered,
+            pos, depth, role, order, strongWrap, reason, stickyLeft, entryKey
+          });
+        });
+      });
+
+      const formatBucket = (arr, posKey) => {
+        if (!arr.length) return '';
+        arr.sort((a, b) => a.order - b.order);
+        const useStrong = arr.some(x => x.strongWrap);
+        const body = arr.map(x => {
+          const title = x.comment && x.comment !== '常驻词条' ? `▸ ${x.comment}\n` : '';
+          return useStrong ? `${title}${x.content}` : x.content;
+        }).join('\n\n');
+        const head = useStrong ? POS_META[posKey].header : '[世界书]';
+        return `${head}\n${body}`;
+      };
+
+      const buckets = { before_char: [], after_char: [], after_mem: [], bottom: [] };
+      const depthMap = new Map(); // `${depth}:${role}` -> entries[]
+      hits.forEach(h => {
+        if (h.pos === 'at_depth') {
+          const dk = `${h.depth}:${h.role}`;
+          if (!depthMap.has(dk)) depthMap.set(dk, []);
+          depthMap.get(dk).push(h);
+        } else {
+          buckets[h.pos].push(h);
+        }
+      });
+
+      const depthItems = [];
+      for (const [dk, arr] of depthMap.entries()) {
+        const [dStr, role] = dk.split(':');
+        depthItems.push({ depth: Number(dStr), role, content: formatBucket(arr, 'at_depth') });
+      }
+      // 按 depth 升序排列，splice 时从后往前插入不会偏移下标
+      depthItems.sort((a, b) => a.depth - b.depth);
+
+      return {
+        hits,
+        before_char: formatBucket(buckets.before_char, 'before_char'),
+        after_char:  formatBucket(buckets.after_char,  'after_char'),
+        after_mem:   formatBucket(buckets.after_mem,   'after_mem'),
+        bottom:      formatBucket(buckets.bottom,      'bottom'),
+        at_depth:    depthItems
+      };
+    },
+
+    // ===== 线上请求数组精准重构 =====
+    transformOnlineMessages(messages, ctx) {
+      const ws = ctx.ws, ch = ws?.characters?.find(c => c.id === ctx.charId);
+      const branch = AIRP.chat.ensureBranches(ctx.charId, ws).branches.find(b => b.id === ctx.branchId) || AIRP.chat.getBranch(ctx.charId, ws);
+      const out = messages.slice();
+
+      // 1. 计算原版 legacy [世界书] 文本以便精确剥离
+      const legacyRecent = (ctx.histFull || []).filter(m => m.kind !== 'easter').slice(-6).map(AIRP.util.msgToPlain).join('\n').toLowerCase();
+      const legacyHits = [];
+      (ws.worldbooks || []).forEach(wb => {
+        if (!wb.enabled || (wb.scope !== 'global' && wb.scope !== ctx.charId)) return;
+        (wb.entries || []).forEach(e => {
+          if (e.enabled && e.content && (e.constant || (e.keys || []).some(k => k && legacyRecent.includes(k.toLowerCase())))) {
+            legacyHits.push(AIRP.replaceMacros(e.content, ch));
+          }
+        });
+      });
+      const legacyWbStr = legacyHits.length ? `[世界书]\n${legacyHits.join('\n\n')}` : '';
+
+      // 2. 评估积木 16 增强世界书
+      const wbRes = this.evaluateWorldbooks('online', ctx.charId, ctx.branchId, ctx.histFull, ws, { mutateSticky: !ctx.isReroll });
+
+      // 3. 计算历史切片范围
+      const { totalApi, keepApi } = this.getOnlineKeepApiCount(ctx.charId, branch, ctx.histFull, ctx.passTs, ws);
+
+      if (ctx.mergeCompat) {
+        // 兼容合并模式（单 system 头）
+        if (out[0]?.role === 'system') {
+          let top = out[0].content || '';
+          if (legacyWbStr) top = removeFromMergedTop(top, legacyWbStr);
+          if (wbRes.before_char) {
+            const ci = top.indexOf('[角色卡设定—优先遵循]');
+            if (ci >= 0) top = top.slice(0, ci) + wbRes.before_char + '\n\n---\n\n' + top.slice(ci);
+            else top = wbRes.before_char + '\n\n---\n\n' + top;
+          }
+          if (wbRes.after_char) {
+            const ci = top.indexOf('[角色卡设定—优先遵循]');
+            if (ci >= 0) {
+              const nextSep = top.indexOf('\n\n---\n\n', ci);
+              if (nextSep >= 0) top = top.slice(0, nextSep) + '\n\n---\n\n' + wbRes.after_char + top.slice(nextSep);
+              else top += '\n\n---\n\n' + wbRes.after_char;
+            } else top += '\n\n---\n\n' + wbRes.after_char;
+          }
+          if (wbRes.after_mem) {
+            const mi = top.indexOf('[过往记忆]');
+            if (mi >= 0) {
+              const nextSep = top.indexOf('\n\n---\n\n', mi);
+              if (nextSep >= 0) top = top.slice(0, nextSep) + '\n\n---\n\n' + wbRes.after_mem + top.slice(nextSep);
+              else top += '\n\n---\n\n' + wbRes.after_mem;
+            } else top += '\n\n---\n\n' + wbRes.after_mem;
+          }
+          if (wbRes.bottom) top += '\n\n---\n\n' + wbRes.bottom;
+          // 兼容模式下将 @D(system) 合并进顶部防报错，@D(user/assistant) 仍按深度插入
+          const depthSys = wbRes.at_depth.filter(x => x.role === 'system');
+          if (depthSys.length) top += '\n\n---\n\n' + depthSys.map(x => x.content).join('\n\n');
+          out[0] = { role: 'system', content: top };
+        }
+
+        const histEnd = out.length;
+        const histStart = Math.max(1, histEnd - totalApi);
+        const dropN = totalApi - keepApi;
+        if (dropN > 0) out.splice(histStart, dropN);
+
+        const dlgEnd = out.length;
+        const dlgStart = Math.max(1, dlgEnd - keepApi);
+        wbRes.at_depth.filter(x => x.role !== 'system').forEach(dItem => {
+          out.splice(Math.max(dlgStart, dlgEnd - dItem.depth), 0, { role: dItem.role, content: dItem.content });
+        });
+        return out;
+      }
+
+      // 标准多段 System 模式（发挥 @D 与底部动态区最高权重）
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (out[i]?.role === 'system' && ((legacyWbStr && out[i].content === legacyWbStr) || out[i].content.startsWith('[世界书]\n'))) {
+          out.splice(i, 1);
+          break;
+        }
+      }
+
+      // 先裁切历史窗口（A / B）
+      let histEnd = out.length;
+      while (histEnd > 0 && out[histEnd - 1]?.role === 'system') histEnd--;
+      let firstNonLeadSys = 0;
+      while (firstNonLeadSys < histEnd && out[firstNonLeadSys]?.role === 'system') firstNonLeadSys++;
+      const histStart = Math.max(firstNonLeadSys, histEnd - totalApi);
+      const dropN = totalApi - keepApi;
+      if (dropN > 0) out.splice(histStart, dropN);
+
+      // 按精确锚点插入 before_char / after_char / after_mem
+      if (wbRes.before_char) {
+        const ci = out.findIndex(m => m.role === 'system' && m.content.startsWith('[角色卡设定—优先遵循]'));
+        out.splice(ci >= 0 ? ci : 0, 0, { role: 'system', content: wbRes.before_char });
+      }
+      if (wbRes.after_char) {
+        const ci = out.findIndex(m => m.role === 'system' && m.content.startsWith('[角色卡设定—优先遵循]'));
+        out.splice(ci >= 0 ? ci + 1 : 0, 0, { role: 'system', content: wbRes.after_char });
+      }
+      if (wbRes.after_mem) {
+        const mi = out.findIndex(m => m.role === 'system' && m.content.startsWith('[过往记忆]'));
+        if (mi >= 0) out.splice(mi + 1, 0, { role: 'system', content: wbRes.after_mem });
+        else {
+          let endSys = 0;
+          while (endSys < out.length && out[endSys].role === 'system') endSys++;
+          out.splice(endSys, 0, { role: 'system', content: wbRes.after_mem });
+        }
+      }
+
+      // 重新定位 dialogue 区间并按深度插入 @D
+      let dlgEnd = out.length;
+      while (dlgEnd > 0 && out[dlgEnd - 1]?.role === 'system') dlgEnd--;
+      let leadSysEnd = 0;
+      while (leadSysEnd < dlgEnd && out[leadSysEnd]?.role === 'system') leadSysEnd++;
+      const dlgStart = Math.max(leadSysEnd, dlgEnd - keepApi);
+      wbRes.at_depth.forEach(dItem => {
+        out.splice(Math.max(dlgStart, dlgEnd - dItem.depth), 0, { role: dItem.role, content: dItem.content });
+      });
+
+      // bottom 世界书插入底部动态区（保持 Meta 导演要求在最末尾）
+      if (wbRes.bottom) {
+        const metaIdx = out.findIndex((m, idx) => idx >= dlgStart && m.role === 'system' && m.content.startsWith('【本轮最高优先级 Meta 导演要求'));
+        if (metaIdx >= 0) out.splice(metaIdx, 0, { role: 'system', content: wbRes.bottom });
+        else out.push({ role: 'system', content: wbRes.bottom });
+      }
+      return out;
+    },
+
+    // ===== 线下请求数组精准重构 + 解除 dyn 硬合并顶部 =====
+    transformOfflineResult(res, charId, slot, fullHistSlice, keptHistSlice, opts) {
+      if (!res?.messages?.length || res.messages[0]?.role !== 'system') return res;
+      const ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      const offCfg = AIRP.offline.getCfg(charId, ws);
+      const ctxCfg = this.getCtxCfg('offline', charId, ws);
+      const mergeCompat = Boolean(ctxCfg.mergeSystemCompat);
+      const mode = opts?.mode || 'normal';
+      const metaNote = opts?.metaNote || '';
+      const out = res.messages.slice();
+
+      // 1. 构造原版线下预期 dyn 数组，从 topContent 尾部无损剥离
+      const expectedDyn = [...(ws.customPrompts || []).filter(p => p.enabled && p.position === 'bottom').map(p => AIRP.replaceMacros(p.content, ch))];
+      if (ch?.bilingual?.enabled) {
+        const lm = AIRP.LANGS[ch.bilingual.lang] || AIRP.LANGS.ja;
+        const ln = ch.bilingual.lang === 'custom' ? (ch.bilingual.customLang || '目标外语') : lm.label;
+        expectedDyn.push(`【双语输出】对话台词请使用地道的${ln}并附带自然中文翻译。`);
+      }
+      if (offCfg.enableStatus !== false) {
+        const sc = AIRP.statusApp?.getActiveScheme?.();
+        if (sc?.tag) {
+          expectedDyn.push(AIRP.replaceMacros((ws.prompts.statusWrapper || AIRP.DEFAULT_PROMPTS.statusWrapper).replace(/\{\{tag\}\}/gi, sc.tag).replace(/\{\{instruction\}\}/gi, AIRP.replaceMacros(sc.instruction || '', ch)), ch));
+        }
+      }
+      if (metaNote) expectedDyn.push(`【本轮最高优先级 Meta 导演要求】\n${metaNote}`);
+
+      let top = out[0].content || '';
+      const extractedDyn = [];
+      if (!mergeCompat) {
+        const sep = '\n\n---\n\n';
+        for (let i = expectedDyn.length - 1; i >= 0; i--) {
+          const d = expectedDyn[i];
+          if (!d) continue;
+          if (top.endsWith(sep + d)) { top = top.slice(0, -(sep + d).length); extractedDyn.unshift(d); }
+          else if (top === d) { top = ''; extractedDyn.unshift(d); }
+        }
+      }
+
+      // 2. 精确剥离原版线下 [世界书]（原版扫描的是传入的 keptHistSlice.slice(-6)）
+      const legacyRecent = (keptHistSlice || []).slice(-6).map(m => m.swipes ? (m.swipes[m.swipeIndex || 0]?.content || '') : (m.content || '')).join('\n').toLowerCase();
+      const legacyHits = [];
+      (ws.worldbooks || []).forEach(wb => {
+        if (!wb.enabled || (wb.scope !== 'global' && wb.scope !== charId)) return;
+        (wb.entries || []).forEach(e => {
+          if (e.enabled && e.content && (e.constant || (e.keys || []).some(k => k && legacyRecent.includes(k.toLowerCase())))) {
+            legacyHits.push(AIRP.replaceMacros(e.content, ch));
+          }
+        });
+      });
+      if (legacyHits.length) top = removeFromMergedTop(top, `[世界书]\n${legacyHits.join('\n\n')}`);
+
+      // 3. 评估积木 16 增强世界书（扫描 fullHistSlice，并可选带场景笔记 & 关联线上记录）
+      let linkedOnlineMsgs = [];
+      if (offCfg.shareOnlineMem && offCfg.injectOnlineRecent) {
+        const linkedBr = AIRP.offline.resolveLinkedOnlineBranch?.(charId, slot, ws);
+        linkedOnlineMsgs = (linkedBr?.messages || []).filter(m => m.kind !== 'easter' && m.kind !== 'offline_invite' && !m.recalled).slice(-8);
+      }
+      const wbRes = this.evaluateWorldbooks('offline', charId, slot.id, fullHistSlice, ws, {
+        mutateSticky: mode === 'normal',
+        slotNotes: slot.notes || [],
+        linkedOnlineMsgs
+      });
+
+      // 4. 在 top 中按锚点插入 before_char / after_char / after_mem
+      if (wbRes.before_char) {
+        const ci = top.indexOf('[角色卡设定—优先遵循]');
+        if (ci >= 0) top = top.slice(0, ci) + wbRes.before_char + '\n\n---\n\n' + top.slice(ci);
+        else top = wbRes.before_char + '\n\n---\n\n' + top;
+      }
+      if (wbRes.after_char) {
+        const ci = top.indexOf('[角色卡设定—优先遵循]');
+        if (ci >= 0) {
+          const nextSep = top.indexOf('\n\n---\n\n', ci);
+          if (nextSep >= 0) top = top.slice(0, nextSep) + '\n\n---\n\n' + wbRes.after_char + top.slice(nextSep);
+          else top += '\n\n---\n\n' + wbRes.after_char;
+        } else top += '\n\n---\n\n' + wbRes.after_char;
+      }
+      if (wbRes.after_mem) {
+        const mi = top.indexOf('[过往记忆（按时间先后顺序排列）]');
+        if (mi >= 0) {
+          const nextSep = top.indexOf('\n\n---\n\n', mi);
+          if (nextSep >= 0) top = top.slice(0, nextSep) + '\n\n---\n\n' + wbRes.after_mem + top.slice(nextSep);
+          else top += '\n\n---\n\n' + wbRes.after_mem;
+        } else top += (top ? '\n\n---\n\n' : '') + wbRes.after_mem;
+      }
+      if (mergeCompat) {
+        if (wbRes.bottom) top += (top ? '\n\n---\n\n' : '') + wbRes.bottom;
+        const depthSys = wbRes.at_depth.filter(x => x.role === 'system');
+        if (depthSys.length) top += (top ? '\n\n---\n\n' : '') + depthSys.map(x => x.content).join('\n\n');
+      }
+
+      if (top.trim()) out[0] = { role: 'system', content: top };
+      else out.splice(0, 1);
+
+      // 5. 计算有效历史对话区间并插入 @D（保留尾部续写/代拟指令在最末尾）
+      const tailDirCnt = (mode === 'continue' && opts.continueSeed) ? 2 : (mode === 'impersonate' ? 1 : 0);
+      const keptHistCnt = (keptHistSlice || []).filter(m => Boolean(msgToOfflinePlain(m))).length;
+      const dlgEnd = Math.max(0, out.length - tailDirCnt);
+      const dlgStart = Math.max(out[0]?.role === 'system' ? 1 : 0, dlgEnd - keptHistCnt);
+
+      const depthToInsert = mergeCompat ? wbRes.at_depth.filter(x => x.role !== 'system') : wbRes.at_depth;
+      depthToInsert.forEach(dItem => {
+        out.splice(Math.max(dlgStart, dlgEnd - dItem.depth), 0, { role: dItem.role, content: dItem.content });
+      });
+
+      // 6. 标准模式下，将剥离出的 dyn 与 bottom 世界书真正放回剧情末尾（Meta 保持最末）
+      if (!mergeCompat) {
+        const dynOut = [];
+        extractedDyn.forEach(d => {
+          if (wbRes.bottom && d.startsWith('【本轮最高优先级 Meta 导演要求】')) {
+            dynOut.push({ role: 'system', content: wbRes.bottom });
+            wbRes.bottom = '';
+          }
+          dynOut.push({ role: 'system', content: d });
+        });
+        if (wbRes.bottom) dynOut.push({ role: 'system', content: wbRes.bottom });
+        if (dynOut.length) {
+          out.splice(out.length - tailDirCnt, 0, ...dynOut);
+        }
+      }
+
+      return { ...res, messages: out };
+    },
+
+    // ===== 命中诊断预览弹窗 & 全局默认配置 =====
+    openGlobalCfgModal() {
+      const d = this.getWbDefaults();
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;">
+          <b>世界书全局引擎设置</b>
+          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal();AIRP.world.renderList()">完成</button>
+        </div>
+        <div class="glass-card">
+          <div class="g-row"><span class="g-label">线上默认扫描深度（条）</span><input class="g-input right" style="width:72px;" type="number" min="1" max="200" value="${d.onlineScanDepth}" onchange="AIRP.v16CtxWb.getWbDefaults().onlineScanDepth=Math.max(1,Math.min(200,parseInt(this.value)||24));AIRP.save()"></div>
+          <div class="g-row"><span class="g-label">线下默认扫描深度（条）</span><input class="g-input right" style="width:72px;" type="number" min="1" max="200" value="${d.offlineScanDepth}" onchange="AIRP.v16CtxWb.getWbDefaults().offlineScanDepth=Math.max(1,Math.min(200,parseInt(this.value)||6));AIRP.save()"></div>
+          <div class="g-row"><div><div class="g-label">默认粘性保持轮数 (Sticky)</div><div class="g-sub">关键词命中后额外保持 N 轮不掉线（0=关）</div></div><input class="g-input right" style="width:66px;" type="number" min="0" max="20" value="${d.defaultSticky}" onchange="AIRP.v16CtxWb.getWbDefaults().defaultSticky=Math.max(0,Math.min(20,parseInt(this.value)||0));AIRP.save()"></div>
+          <div class="g-row"><div><div class="g-label">默认强约束包装头</div><div class="g-sub">明确告知 AI 严禁违背以下世界书设定</div></div><label class="switch"><input type="checkbox" ${d.strongWrap!==false?'checked':''} onchange="AIRP.v16CtxWb.getWbDefaults().strongWrap=this.checked;AIRP.save()"><span class="slider"></span></label></div>
+          <div class="g-row"><span class="g-label">线下顺带扫关联线上记录</span><label class="switch"><input type="checkbox" ${d.offlineScanLinkedOnline!==false?'checked':''} onchange="AIRP.v16CtxWb.getWbDefaults().offlineScanLinkedOnline=this.checked;AIRP.save()"><span class="slider"></span></label></div>
+          <div class="g-row"><span class="g-label">线下顺带扫当前存档场景笔记</span><label class="switch"><input type="checkbox" ${d.offlineScanSlotNotes!==false?'checked':''} onchange="AIRP.v16CtxWb.getWbDefaults().offlineScanSlotNotes=this.checked;AIRP.save()"><span class="slider"></span></label></div>
+        </div>
+        <button class="btn ghost sm" style="width:100%;" onclick="AIRP.v16CtxWb.openPreviewModal()">🔍 打开当前命中与上下文诊断</button>`);
+    },
+
+    openPreviewModal(initCharId = null, initCh = 'online') {
+      const chars = AIRP.ws?.characters || [];
+      if (!chars.length) return showToast('暂无角色');
+      const cid = initCharId || AIRP.runtime?.activeChatCharId || AIRP.offline?.charId || chars[0].id;
+      const ch = chars.find(c => c.id === cid) || chars[0];
+      const channel = initCh === 'offline' ? 'offline' : 'online';
+      const subObj = channel === 'offline' ? AIRP.offline?.getSlot(ch.id) : AIRP.chat?.getBranch(ch.id);
+      const stats = this.computeCtxStats(channel, ch.id, subObj);
+
+      let linkedOnlineMsgs = [];
+      if (channel === 'offline') {
+        const offCfg = AIRP.offline.getCfg(ch.id);
+        if (offCfg.shareOnlineMem && offCfg.injectOnlineRecent) {
+          const lb = AIRP.offline.resolveLinkedOnlineBranch?.(ch.id, subObj);
+          linkedOnlineMsgs = (lb?.messages || []).filter(m => m.kind !== 'easter' && m.kind !== 'offline_invite' && !m.recalled).slice(-8);
+        }
+      }
+      const res = this.evaluateWorldbooks(channel, ch.id, subObj?.id, subObj?.messages || [], AIRP.ws, {
+        mutateSticky: false,
+        slotNotes: subObj?.notes || [],
+        linkedOnlineMsgs
+      });
+
+      const modeName = stats.cfg.mode === 'recent' ? `A · 最近 ${stats.cfg.recentCount} 条` : (stats.cfg.mode === 'unsummarized' ? `B · 仅未总结+缓冲 ${stats.cfg.overlapCount} 条` : '全量发送');
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <b>世界书命中与上下文预览</b>
+          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <select class="v16-mini-sel" style="flex:1;" onchange="AIRP.v16CtxWb.openPreviewModal(this.value,'${channel}')">
+            ${chars.map(c => `<option value="${c.id}" ${c.id===ch.id?'selected':''}>角色：${escapeHtml(c.name)}</option>`).join('')}
+          </select>
+          <select class="v16-mini-sel" onchange="AIRP.v16CtxWb.openPreviewModal('${ch.id}',this.value)">
+            <option value="online" ${channel==='online'?'selected':''}>线上</option>
+            <option value="offline" ${channel==='offline'?'selected':''}>线下</option>
+          </select>
+        </div>
+        <div class="v16-ctx-live" style="margin-bottom:8px;">
+          当前上下文模式：<b>${modeName}</b><br>
+          原始有效对话 <b>${stats.effTotal}</b> 条 → 实际发给 AI <b>${stats.effKept}</b> 条（已总结指针 ${stats.sumCnt}，启用记忆 ${stats.memCount} 条）
+        </div>
+        <div class="g-sub" style="margin-bottom:6px;">本轮将触发 <b>${res.hits.length}</b> 条世界书词条（只读预览，不消耗粘性）：</div>
+        <div style="max-height:270px;overflow-y:auto;">
+          ${res.hits.length ? res.hits.map(h => {
+            const posTxt = h.pos === 'at_depth' ? `@D=${h.depth} · ${h.role}` : POS_META[h.pos].short;
+            const rTxt = h.reason === 'constant' ? '常驻' : (h.reason === 'keyword' ? '关键词命中' : `粘性维持 (剩${h.stickyLeft}轮)`);
+            return `<div class="v16-diag-item">
+              <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+                <b style="font-size:12.5px;">${escapeHtml(h.comment || '未命名')} <span style="opacity:.55;font-weight:400;">(${escapeHtml(h.wbName)})</span></b>
+                <span class="v16-tag ${POS_META[h.pos].cls}">${posTxt}</span>
+              </div>
+              <div class="v16-tag-row">
+                <span class="v16-tag const">${rTxt}</span>
+                <span class="v16-tag">w:${h.order}</span>
+                <span class="v16-tag">${h.strongWrap?'强约束':'普通头'}</span>
+              </div>
+            </div>`;
+          }).join('') : '<div class="g-sub" style="text-align:center;padding:20px 0;">当前无命中词条（检查整本世界书开关、适用渠道及关键词）</div>'}
+        </div>`);
+    },
+
+    // ===== 构建通用上下文窗口配置卡片 HTML =====
+    buildCtxCardHTML(channel, charId, subObj) {
+      const cfg = this.getCtxCfg(channel, charId);
+      const isOff = channel === 'offline';
+      const stats = this.computeCtxStats(channel, charId, subObj);
+      const mode = cfg.mode || 'full';
+      const recDef = isOff ? 16 : 60;
+      const ovDef = isOff ? 4 : 8;
+      const recPills = isOff ? [6, 12, 20, 40] : [10, 20, 40, 60, 100];
+      const ovPills = isOff ? [0, 2, 4, 6] : [0, 4, 8, 12];
+      const mergeWarn = (!isOff && AIRP.ws?.chatConfig?.mergeSystemCompat) || (isOff && cfg.mergeSystemCompat);
+      const liveId = `v16CtxLive_${channel}`;
+      const numId = `v16CtxNum_${channel}`;
+
+      return `
+        <div class="section-title">
+          <span>上下文窗口${isOff ? '与底部权重修复' : '（可选 A / B）'}</span>
+          <button class="sync-global-btn" onclick="AIRP.v16CtxWb.syncGlobalCtx('${channel}')">同步全局</button>
+        </div>
+        <div class="glass-card">
+          ${isOff ? `
+          <div class="g-row">
+            <div><div class="g-label">兼容合并 System（建议保持关闭）</div><div class="g-sub">关闭后底部提示词、状态栏、Meta 要求与 @D 真正贴在剧情末尾</div></div>
+            <label class="switch"><input type="checkbox" ${cfg.mergeSystemCompat?'checked':''} onchange="AIRP.v16CtxWb.getCtxCfg('offline','${charId}').mergeSystemCompat=this.checked;AIRP.save();AIRP.offline.openSettings()"><span class="slider"></span></label>
+          </div>` : ''}
+          <div class="g-row col">
+            <span class="g-label">发给 AI 的历史原文范围</span>
+            <div class="segmented" style="margin:2px 0 0;">
+              <button class="${mode==='full'?'active':''}" onclick="AIRP.v16CtxWb.setCtxMode('${channel}','${charId}','full')">全量发送</button>
+              <button class="${mode==='recent'?'active':''}" onclick="AIRP.v16CtxWb.setCtxMode('${channel}','${charId}','recent')">A·最近N条</button>
+              <button class="${mode==='unsummarized'?'active':''}" onclick="AIRP.v16CtxWb.setCtxMode('${channel}','${charId}','unsummarized')">B·仅未总结</button>
+            </div>
+            <div class="g-sub" style="margin-top:3px;">${mode==='full'?'原版方式：全部历史原文 + 全部启用记忆一起发给 AI':(mode==='recent'?'仅保留最新 N 条有效原文 + 全部启用记忆，长存档显著提效':'只发总结指针之后的未总结原文（可留缓冲重叠）+ 全部启用记忆')}</div>
+          </div>
+          ${mode === 'recent' ? `
+          <div class="g-row col">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
+              <span class="g-label">自填保留最近条数 (N)</span>
+              <input class="g-input right" id="${numId}" type="number" min="1" max="9999" style="width:86px;" value="${clampInt(cfg.recentCount,1,9999,recDef)}"
+                oninput="AIRP.v16CtxWb.onNumInput('${channel}','${charId}','recentCount',this.value)"
+                onchange="AIRP.v16CtxWb.onNumCommit('${channel}','${charId}','recentCount',this.value,1,9999,${recDef})">
+            </div>
+            <div class="v16-pill-row">${recPills.map(n => `<span class="v16-d-chip" onclick="AIRP.v16CtxWb.pickNum('${channel}','${charId}','recentCount',${n})">${n}条</span>`).join('')}</div>
+          </div>` : ''}
+          ${mode === 'unsummarized' ? `
+          <div class="g-row col">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
+              <div><div class="g-label">保留总结前缓冲重叠条数</div><div class="g-sub">防止刚总结完接不上话，填 0 则严格切在指针处</div></div>
+              <input class="g-input right" id="${numId}" type="number" min="0" max="200" style="width:76px;" value="${clampInt(cfg.overlapCount,0,200,ovDef)}"
+                oninput="AIRP.v16CtxWb.onNumInput('${channel}','${charId}','overlapCount',this.value)"
+                onchange="AIRP.v16CtxWb.onNumCommit('${channel}','${charId}','overlapCount',this.value,0,200,${ovDef})">
+            </div>
+            <div class="v16-pill-row">${ovPills.map(n => `<span class="v16-d-chip" onclick="AIRP.v16CtxWb.pickNum('${channel}','${charId}','overlapCount',${n})">${n}条</span>`).join('')}</div>
+          </div>` : ''}
+          <div class="g-row col" style="gap:6px;">
+            <div class="v16-ctx-live" id="${liveId}">当前有效原文 <b>${stats.effTotal}</b> 条 → 将发送约 <b>${stats.effKept}</b> 条给 AI（总结指针 ${stats.sumCnt}，记忆 ${stats.memCount} 条）</div>
+            ${mergeWarn ? `<div class="v16-warn-bar">⚠️ 当前已开启「兼容合并 System」，底部提示词与 @D(system) 会被合并到顶部；中转支持多段 System 时建议关闭。</div>` : ''}
+            <div class="g-sub">注：「首屏显示最近条数」仅管页面防卡顿，这里才控制 AI 实际阅读条数；世界书扫描不受此处截断影响。</div>
+          </div>
+        </div>`;
+    },
+
+    setCtxMode(channel, charId, mode) {
+      this.getCtxCfg(channel, charId).mode = mode;
+      AIRP.save();
+      if (channel === 'offline') AIRP.offline.openSettings();
+      else AIRP.chat.openSettings();
+    },
+    _refreshLiveLabel(channel, charId) {
+      const subObj = channel === 'offline' ? AIRP.offline?.getSlot(charId) : AIRP.chat?.getBranch(charId);
+      const st = this.computeCtxStats(channel, charId, subObj);
+      const el = document.getElementById(`v16CtxLive_${channel}`);
+      if (el) el.innerHTML = `当前有效原文 <b>${st.effTotal}</b> 条 → 将发送约 <b>${st.effKept}</b> 条给 AI（总结指针 ${st.sumCnt}，记忆 ${st.memCount} 条）`;
+    },
+    onNumInput(channel, charId, field, rawVal) {
+      if (rawVal === '') return;
+      const n = Number(rawVal);
+      if (!Number.isFinite(n)) return;
+      this.getCtxCfg(channel, charId)[field] = n;
+      this._refreshLiveLabel(channel, charId);
+    },
+    onNumCommit(channel, charId, field, rawVal, min, max, fb) {
+      const v = clampInt(rawVal, min, max, fb);
+      this.getCtxCfg(channel, charId)[field] = v;
+      const inp = document.getElementById(`v16CtxNum_${channel}`);
+      if (inp) inp.value = v;
+      AIRP.save();
+      this._refreshLiveLabel(channel, charId);
+    },
+    pickNum(channel, charId, field, val) {
+      this.getCtxCfg(channel, charId)[field] = val;
+      const inp = document.getElementById(`v16CtxNum_${channel}`);
+      if (inp) inp.value = val;
+      AIRP.save();
+      this._refreshLiveLabel(channel, charId);
+    }
+  };
+
+  // ==================== 2. 挂接线上 triggerGenerate / buildCogBlock / api.stream ====================
+  const _p13BuildCog = AIRP.chat.buildCogBlock.bind(AIRP.chat);
+  AIRP.chat.buildCogBlock = function(char, wsRef) {
+    const base = _p13BuildCog(char, wsRef);
+    const uid = AIRP.meta?.activeUserId;
+    const mapKey = uid && char?.id ? `${uid}:${char.id}` : '';
+    const tok = mapKey ? _pendingOnlineTokenByChar.get(mapKey) : '';
+    if (tok) {
+      _pendingOnlineTokenByChar.delete(mapKey);
+      return base ? `${base}\n@@V16_CTX:${tok}@@` : `@@V16_CTX:${tok}@@`;
+    }
+    return base;
+  };
+
+  const _p12TriggerGen = AIRP.chat.triggerGenerate.bind(AIRP.chat);
+  AIRP.chat.triggerGenerate = async function(rerollOpt = null) {
+    const uid = AIRP.meta?.activeUserId, ws = AIRP.ws, cid = AIRP.runtime?.activeChatCharId;
+    let tok = '', mapKey = '';
+    if (uid && ws && cid) {
+      const br = AIRP.chat.getBranch(cid, ws);
+      const isReroll = Boolean(rerollOpt?.turnId);
+      const histFull = isReroll ? (br.messages || []).slice(0, rerollOpt.startIdx) : (br.messages || []).slice();
+      const passTs = (ws.chatConfig?.showTimestamps !== false && !AIRP.chat.ignoreTimeGapOnce);
+      const mergeCompat = Boolean(ws.chatConfig?.mergeSystemCompat);
+      tok = 'v16_' + (++_tokSeq);
+      mapKey = `${uid}:${cid}`;
+      _pendingCtxMap.set(tok, { channel: 'online', uid, ws, charId: cid, branchId: br.id, isReroll, histFull, passTs, mergeCompat });
+      _pendingOnlineTokenByChar.set(mapKey, tok);
+    }
+    try {
+      return await _p12TriggerGen(rerollOpt);
+    } finally {
+      if (mapKey && _pendingOnlineTokenByChar.get(mapKey) === tok) _pendingOnlineTokenByChar.delete(mapKey);
+      if (tok) setTimeout(() => _pendingCtxMap.delete(tok), 2500);
+    }
+  };
+
+  const _p12Stream = AIRP.api.stream.bind(AIRP.api);
+  AIRP.api.stream = async function(api, messages, opts = {}, onChunk = () => {}) {
+    let reqMsgs = messages;
+    if (Array.isArray(messages)) {
+      let foundTok = '';
+      const cleaned = [];
+      for (const m of messages) {
+        if (m?.role === 'system' && typeof m.content === 'string' && m.content.includes('@@V16_CTX:')) {
+          const nc = m.content.replace(/\n?@@V16_CTX:(v16_\d+)@@/, (_, t) => { foundTok = t; return ''; });
+          if (nc.trim()) cleaned.push({ ...m, content: nc });
+        } else cleaned.push(m);
+      }
+      if (foundTok) {
+        const ctx = _pendingCtxMap.get(foundTok);
+        _pendingCtxMap.delete(foundTok);
+        reqMsgs = ctx ? AIRP.v16CtxWb.transformOnlineMessages(cleaned, ctx) : cleaned;
+      }
+    }
+    return await _p12Stream(api, reqMsgs, opts, onChunk);
+  };
+
+  // ==================== 3. 挂接线下 _buildApiPayload ====================
+  if (AIRP.offline?._buildApiPayload) {
+    const _origOffBuild = AIRP.offline._buildApiPayload.bind(AIRP.offline);
+    AIRP.offline._buildApiPayload = function(charId, slot, histSlice, opts = {}) {
+      const fullHist = Array.isArray(histSlice) ? histSlice : [];
+      const keptHist = AIRP.v16CtxWb.sliceOfflineHist(charId, slot, fullHist, AIRP.ws);
+      const res = _origOffBuild(charId, slot, keptHist, opts);
+      return AIRP.v16CtxWb.transformOfflineResult(res, charId, slot, fullHist, keptHist, opts);
+    };
+  }
+
+  // ==================== 4. 升级世界书管理界面与紧凑大屏词条编辑器 ====================
+  if (AIRP.world) {
+    const _p12RenderList = AIRP.world.renderList.bind(AIRP.world);
+    AIRP.world.renderList = function() {
+      _p12RenderList();
+      const box = document.getElementById('worldContent');
+      if (!box || document.getElementById('v16WbTopBar')) return;
+      const d = AIRP.v16CtxWb.getWbDefaults();
+      const bar = document.createElement('div');
+      bar.id = 'v16WbTopBar';
+      bar.style.cssText = 'display:flex;gap:6px;margin-bottom:9px;';
+      bar.innerHTML = `
+        <button class="btn ghost sm" style="flex:1;" onclick="AIRP.v16CtxWb.openGlobalCfgModal()">⚙ 扫描/粘性 (${d.onlineScanDepth}/${d.offlineScanDepth}条)</button>
+        <button class="btn ghost sm" style="flex:1;" onclick="AIRP.v16CtxWb.openPreviewModal()">🔍 命中与上下文预览</button>`;
+      box.prepend(bar);
+    };
+
+    AIRP.world.openEntryEditor = function(wbId, idx = null) {
+      const wb = AIRP.ws.worldbooks.find(x => x.id === wbId); if (!wb) return;
+      const isNew = idx === null;
+      const e = isNew ? { id: 'e_' + Date.now(), comment: '', keys: [], content: '', constant: false, enabled: true, position: 'after_mem', depth: 2, role: 'system', order: 100, sticky: '', channel: 'both', scanDepth: '', secondaryKeys: [], useRegex: false, caseSensitive: false, strongWrap: null } : wb.entries[idx];
+      const curPos = POS_META[e.position] ? e.position : 'after_mem';
+      const curDepth = clampInt(e.depth, 0, 20, 2);
+      const curRole = ['system', 'user', 'assistant'].includes(e.role) ? e.role : 'system';
+      const curOrder = parseNum(e.order, 100);
+      const curSticky = (e.sticky === '' || e.sticky === null || e.sticky === undefined) ? '' : String(e.sticky);
+      const curScan = (e.scanDepth === '' || e.scanDepth === null || e.scanDepth === undefined) ? '' : String(e.scanDepth);
+      const curSw = e.strongWrap === true ? 'on' : (e.strongWrap === false ? 'off' : 'inherit');
+
+      AIRP.ui.openEditor({
+        title: isNew ? '新建词条' : '编辑词条',
+        badge: (wb.name || '世界书').slice(0, 10),
+        value: e.content || '',
+        extraHeaderHtml: `
+          <div class="v16-wb-head">
+            <div class="wbe-compact-grid">
+              <input class="wbe-mini-inp" id="wbeTitle" value="${escapeHtml(e.comment||'')}" placeholder="词条名称（选填）">
+              <input class="wbe-mini-inp" id="wbeKeys" value="${escapeHtml((e.keys||[]).join(', '))}" placeholder="触发词，逗号分（空=常驻）">
+            </div>
+            <div class="v16-wb-row2">
+              <select class="v16-mini-sel" id="wbePos" onchange="document.getElementById('wbeDepthRow').style.display=this.value==='at_depth'?'grid':'none'">
+                ${Object.entries(POS_META).map(([k, v]) => `<option value="${k}" ${curPos===k?'selected':''}>位置：${v.label}</option>`).join('')}
+              </select>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap;">
+                <input type="checkbox" id="wbeConst" ${e.constant?'checked':''} style="accent-color:#fff;width:15px;height:15px;"><span>常驻</span>
+              </label>
+            </div>
+            <div class="v16-wb-depth" id="wbeDepthRow" style="display:${curPos==='at_depth'?'grid':'none'};">
+              <div class="v16-d-chips">
+                <span style="font-size:11px;color:#9de3ff;font-weight:600;">D=</span>
+                <input class="wbe-mini-inp" id="wbeDepth" type="number" min="0" max="20" style="width:46px;padding:3px 5px;text-align:center;" value="${curDepth}">
+              </div>
+              <div class="v16-d-chips">
+                ${[0,1,2,4].map(n => `<span class="v16-d-chip" onclick="document.getElementById('wbeDepth').value='${n}'">${n}</span>`).join('')}
+              </div>
+              <select class="v16-mini-sel" id="wbeRole" style="padding:3px 6px;font-size:11.5px;">
+                <option value="system" ${curRole==='system'?'selected':''}>System</option>
+                <option value="user" ${curRole==='user'?'selected':''}>User</option>
+                <option value="assistant" ${curRole==='assistant'?'selected':''}>Assistant</option>
+              </select>
+            </div>
+            <button type="button" class="v16-adv-tog" onclick="const b=document.getElementById('wbeAdvBox');const o=b.classList.toggle('open');this.querySelector('span').textContent=o?'▾ 收起高级触发选项':'▸ 高级触发选项（粘性/渠道/权重/正则）'">
+              <span>▸ 高级触发选项（粘性/渠道/权重/正则）</span>
+              <span style="opacity:.6;font-size:10.5px;">w:${curOrder}</span>
+            </button>
+            <div class="v16-adv-box" id="wbeAdvBox">
+              <div class="wbe-compact-grid">
+                <select class="v16-mini-sel" id="wbeChannel">
+                  <option value="both" ${(e.channel||'both')==='both'?'selected':''}>渠道：双端通用</option>
+                  <option value="online" ${e.channel==='online'?'selected':''}>渠道：仅线上聊天</option>
+                  <option value="offline" ${e.channel==='offline'?'selected':''}>渠道：仅线下剧场</option>
+                </select>
+                <select class="v16-mini-sel" id="wbeStrong">
+                  <option value="inherit" ${curSw==='inherit'?'selected':''}>强约束：跟随默认</option>
+                  <option value="on" ${curSw==='on'?'selected':''}>强约束：强制开启</option>
+                  <option value="off" ${curSw==='off'?'selected':''}>强约束：普通标题</option>
+                </select>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;">
+                <input class="wbe-mini-inp" id="wbeScan" type="number" min="1" max="200" value="${escapeHtml(curScan)}" placeholder="扫描条数(默认)">
+                <input class="wbe-mini-inp" id="wbeSticky" type="number" min="0" max="20" value="${escapeHtml(curSticky)}" placeholder="粘性轮(默认)">
+                <input class="wbe-mini-inp" id="wbeOrder" type="number" value="${curOrder}" placeholder="权重order">
+              </div>
+              <input class="wbe-mini-inp" id="wbeSecKeys" value="${escapeHtml((e.secondaryKeys||[]).join(', '))}" placeholder="副触发词(选填·须与主词同时命中)">
+              <div style="display:flex;gap:12px;font-size:11.5px;align-items:center;">
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="wbeRegex" ${e.useRegex?'checked':''} style="accent-color:#fff;">正则匹配</label>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="wbeCase" ${e.caseSensitive?'checked':''} style="accent-color:#fff;">区分大小写</label>
+                <span class="g-sub" style="margin-left:auto;font-size:10px;">order越大越靠后</span>
+              </div>
+            </div>
+          </div>`,
+        onSave: val => {
+          const keys = splitKeys(document.getElementById('wbeKeys')?.value);
+          const constant = Boolean(document.getElementById('wbeConst')?.checked) || !keys.length;
+          const comment = (document.getElementById('wbeTitle')?.value || '').trim() || keys[0] || '常驻词条';
+          const position = document.getElementById('wbePos')?.value || 'after_mem';
+          const depth = clampInt(document.getElementById('wbeDepth')?.value, 0, 20, 2);
+          const role = document.getElementById('wbeRole')?.value || 'system';
+          const channel = document.getElementById('wbeChannel')?.value || 'both';
+          const swVal = document.getElementById('wbeStrong')?.value || 'inherit';
+          const strongWrap = swVal === 'on' ? true : (swVal === 'off' ? false : null);
+          const scanRaw = (document.getElementById('wbeScan')?.value || '').trim();
+          const scanDepth = scanRaw === '' ? '' : clampInt(scanRaw, 1, 200, 24);
+          const stickyRaw = (document.getElementById('wbeSticky')?.value || '').trim();
+          const sticky = stickyRaw === '' ? '' : clampInt(stickyRaw, 0, 20, 2);
+          const order = parseNum(document.getElementById('wbeOrder')?.value, 100);
+          const secondaryKeys = splitKeys(document.getElementById('wbeSecKeys')?.value);
+          const useRegex = Boolean(document.getElementById('wbeRegex')?.checked);
+          const caseSensitive = Boolean(document.getElementById('wbeCase')?.checked);
+
+          const payload = { comment, keys, content: val, constant, position, depth, role, channel, strongWrap, scanDepth, sticky, order, secondaryKeys, useRegex, caseSensitive };
+          if (isNew) wb.entries.push({ id: 'e_' + Date.now(), enabled: true, ...payload });
+          else Object.assign(wb.entries[idx], payload);
+          AIRP.save(); this.openDetail(wbId); showToast(isNew ? '词条已添加' : '词条已保存');
+        }
+      });
+    };
+
+    AIRP.world.openDetail = function(id) {
+      const wb = AIRP.ws.worldbooks.find(x => x.id === id); if (!wb) return this.renderList();
+      const opts = `<option value="global" ${wb.scope==='global'?'selected':''}>全局生效（跨用户共享）</option>` + (AIRP.ws.characters||[]).map(c=>`<option value="${c.id}" ${wb.scope===c.id?'selected':''}>绑定：${escapeHtml(c.name)}</option>`).join('');
+      const wbScanVal = (wb.scanDepth === '' || wb.scanDepth === null || wb.scanDepth === undefined) ? '' : String(wb.scanDepth);
+      const wbSwVal = wb.strongWrap === true ? 'on' : (wb.strongWrap === false ? 'off' : 'inherit');
+
+      document.getElementById('worldContent').innerHTML = `
+        <div class="btn-row">
+          <button class="btn ghost sm" onclick="AIRP.world.renderList()">‹ 列表</button>
+          <button class="btn sm" style="flex:1;" onclick="AIRP.world.openEntryEditor('${wb.id}',null)">+ 大屏新建词条</button>
+          <button class="btn ghost sm" onclick="AIRP.v16CtxWb.openPreviewModal()">预览</button>
+          <button class="btn danger sm" onclick="AIRP.world.del('${wb.id}')">删整本</button>
+        </div>
+        <div class="glass-card">
+          <div class="g-row" style="cursor:pointer;" onclick="AIRP.world.rename('${wb.id}')"><span class="g-label">世界书名</span><span style="font-weight:600;">${escapeHtml(wb.name)} ✎</span></div>
+          <div class="g-row"><span class="g-label">绑定范围</span><select class="g-select" style="width:auto;max-width:190px;" onchange="AIRP.world.setScope('${wb.id}',this.value)">${opts}</select></div>
+          <div class="g-row"><span class="g-label">本书默认扫描条数</span><input class="g-input right" style="width:92px;" type="number" min="1" max="200" value="${escapeHtml(wbScanVal)}" placeholder="跟随全局" onchange="const w=AIRP.ws.worldbooks.find(x=>x.id==='${wb.id}');if(w){w.scanDepth=this.value.trim()===''?'':Math.max(1,Math.min(200,parseInt(this.value)||24));AIRP.save();}"></div>
+          <div class="g-row"><span class="g-label">强约束包装头</span><select class="g-select" style="width:auto;" onchange="const w=AIRP.ws.worldbooks.find(x=>x.id==='${wb.id}');if(w){w.strongWrap=this.value==='on'?true:(this.value==='off'?false:'inherit');AIRP.save();}">
+            <option value="inherit" ${wbSwVal==='inherit'?'selected':''}>跟随全局默认</option>
+            <option value="on" ${wbSwVal==='on'?'selected':''}>本书强制开启</option>
+            <option value="off" ${wbSwVal==='off'?'selected':''}>普通 [世界书] 头</option>
+          </select></div>
+        </div>
+        <div class="section-title">词条列表 (${(wb.entries||[]).length}) · 点击任意词条设置位置/@D/粘性</div>
+        ${(wb.entries||[]).map((e, i) => {
+          const pKey = POS_META[e.position] ? e.position : 'after_mem';
+          const pTag = pKey === 'at_depth' ? `@D=${clampInt(e.depth,0,20,2)} · ${e.role||'system'}` : POS_META[pKey].short;
+          const chTag = e.channel && e.channel !== 'both' ? CH_LABEL[e.channel] : '';
+          const stTxt = e.sticky === 0 ? '' : (e.sticky > 0 ? `粘性${e.sticky}` : '');
+          return `<div class="glass-card" style="opacity:${e.enabled===false?.5:1};">
+            <div class="g-row">
+              <div style="min-width:0;flex:1;cursor:pointer;" onclick="AIRP.world.openEntryEditor('${wb.id}',${i})">
+                <div style="font-weight:600;font-size:13.5px;">${escapeHtml(e.comment||'未命名词条')}</div>
+                <div class="v16-tag-row">
+                  ${e.constant?'<span class="v16-tag const">常驻</span>':''}
+                  <span class="v16-tag ${POS_META[pKey].cls}">${pTag}</span>
+                  ${chTag?`<span class="v16-tag ch">${chTag}</span>`:''}
+                  ${stTxt?`<span class="v16-tag">${stTxt}</span>`:''}
+                  ${parseNum(e.order,100)!==100?`<span class="v16-tag">w:${parseNum(e.order,100)}</span>`:''}
+                  ${e.useRegex?'<span class="v16-tag">正则</span>':''}
+                </div>
+                <div class="g-sub" style="margin-top:3px;">触发词: ${escapeHtml((e.keys||[]).join(', ')||'无')}</div>
+              </div>
+              <div style="display:flex;gap:5px;align-items:center;flex-shrink:0;">
+                <button class="ai-photo-btn" onclick="AIRP.world.openEntryEditor('${wb.id}',${i})">编辑</button>
+                <button class="ai-photo-btn" style="color:#ff6961;" onclick="AIRP.world.delEntry('${wb.id}',${i})">删</button>
+                <label class="switch" style="transform:scale(.84);"><input type="checkbox" ${e.enabled!==false?'checked':''} onchange="AIRP.world.togEntry('${wb.id}',${i},this.checked)"><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="g-row col" style="padding-top:4px;cursor:pointer;" onclick="AIRP.world.openEntryEditor('${wb.id}',${i})">
+              <div class="g-sub" style="color:rgba(245,245,247,.78);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;">${escapeHtml(e.content||'（点击进入大屏填写内容）')}</div>
+            </div>
+          </div>`;
+        }).join('') || '<p class="g-sub" style="text-align:center;margin:28px 0;">暂无词条，点上方「+ 大屏新建词条」</p>'}`;
+    };
+  }
+
+  // ==================== 5. 挂载「上下文窗口 A/B」设置卡片到线上与线下设置页 ====================
+  const _p13ChatSet = AIRP.chat.openSettings.bind(AIRP.chat);
+  AIRP.chat.openSettings = function() {
+    _p13ChatSet();
+    const view = document.getElementById('chatSettingsView'), cid = AIRP.runtime?.activeChatCharId;
+    if (!view || !cid || view.querySelector('#v16ChatCtxSec')) return;
+    const br = AIRP.chat.getBranch(cid);
+    const sec = document.createElement('div');
+    sec.id = 'v16ChatCtxSec';
+    sec.innerHTML = AIRP.v16CtxWb.buildCtxCardHTML('online', cid, br);
+    const anchor = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('趣味彩蛋与流畅度'));
+    if (anchor) anchor.parentElement.insertBefore(sec, anchor);
+    else view.appendChild(sec);
+  };
+
+  if (AIRP.offline?.openSettings) {
+    const _origOffSet = AIRP.offline.openSettings.bind(AIRP.offline);
+    AIRP.offline.openSettings = function() {
+      _origOffSet();
+      const view = document.getElementById('offSettingsView'), cid = AIRP.offline?.charId;
+      if (!view || !cid || view.querySelector('#v16OffCtxSec')) return;
+      const sl = AIRP.offline.getSlot(cid);
+      const sec = document.createElement('div');
+      sec.id = 'v16OffCtxSec';
+      sec.innerHTML = AIRP.v16CtxWb.buildCtxCardHTML('offline', cid, sl);
+      const anchor = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('显示组件与总结规则'));
+      if (anchor?.nextElementSibling) anchor.nextElementSibling.insertAdjacentElement('afterend', sec);
+      else view.appendChild(sec);
+    };
+  }
+
+  console.log('V2 积木 16【酒馆级增强世界书 · 上下文窗口全量/A自填/B未总结 · 线下底部权重修复】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 16 结束 ==================== -->
+<!-- ==================== 2.0 移动端键盘贴合与防桌面漏出补丁（粘贴在 </body> 正上方） ==================== -->
+<style id="v2-kb-desk-fix-style">
+  /* 只要有任意 App（聊天/线下/设置/自建App等）打开，立刻隐藏底层桌面，防止任何缝隙漏出桌面图标 */
+  #iphoneFrame.v17-app-open .v17-desk-layer {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  /* 仅作用于竖屏手机：覆盖积木 14 的 --v14-vh 与 max-height:560px 横屏规则，消除抖动与漏底 */
+  @media (max-width: 600px), (hover: none) and (pointer: coarse) and (max-width: 768px) and (orientation: portrait) {
+    html, html > body {
+      position: fixed !important;
+      top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important;
+      width: 100% !important;
+      height: auto !important;
+      min-height: 0 !important; max-height: none !important;
+      margin: 0 !important; padding: 0 !important;
+      overflow: hidden !important;
+      display: block !important;
+      transform: none !important;
+      overscroll-behavior: none !important;
+    }
+
+    html body #iphoneFrame {
+      position: fixed !important;
+      top: var(--v17-top, 0px) !important;
+      left: 0 !important; right: 0 !important;
+      bottom: var(--v17-bottom, 0px) !important;
+      width: 100% !important;
+      height: var(--v17-h, auto) !important;
+      min-width: 0 !important; max-width: none !important;
+      min-height: 0 !important; max-height: none !important;
+      margin: 0 !important;
+      border: none !important; border-radius: 0 !important;
+      box-shadow: none !important; transform: none !important;
+      overflow: hidden !important;
+      padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+      box-sizing: border-box !important;
+    }
+
+    html body #iphoneFrame.v17-kb-open {
+      padding-bottom: 0 !important;
+    }
+
+    /* 确保打开中的 App 视图严丝合缝贴满 #iphoneFrame 四边，不留底部空隙 */
+    html body #iphoneFrame > .app-view.active:not(#app-home),
+    html body #iphoneFrame > #v15CustomAppView.active {
+      position: absolute !important;
+      top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 0 !important; max-height: 100% !important;
+      margin: 0 !important;
+      transform: none !important;
+      box-sizing: border-box !important;
+    }
+  }
+</style>
+
+<script id="v2-kb-desk-fix-script">
+(function initV2KbDeskFix() {
+  const root = document.documentElement;
+  const frame = document.getElementById('iphoneFrame');
+  if (!frame) return;
+
+  // 让新版 Chrome/Edge/WebView 优先走原生布局视口缩放（adjustResize），减少键盘抖动
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp && !vp.content.includes('interactive-widget')) {
+    vp.content += ', interactive-widget=resizes-content';
+  }
+
+  const mobMq = window.matchMedia('(max-width: 600px), (hover: none) and (pointer: coarse) and (max-width: 768px) and (orientation: portrait)');
+  let baseInnerH = window.innerHeight || 0;
+  let rafId = 0;
+
+  function isTextFieldFocused() {
+    const a = document.activeElement;
+    if (!a) return false;
+    if (a.tagName === 'TEXTAREA' || a.isContentEditable) return true;
+    return a.tagName === 'INPUT' && !/^(checkbox|radio|range|file|button|submit|color|reset)$/i.test(a.type || '');
+  }
+
+  function markDesktopLayers() {
+    const grid = frame.querySelector('#homeGrid, #desktopGrid, #appGrid, .home-grid, .app-grid, .desktop-grid');
+    const dock = frame.querySelector('#homeDock, #dockBar, #desktopDock, .home-dock, .dock-bar, .dock');
+    const markSafe = startEl => {
+      let cur = startEl;
+      while (cur && cur !== frame && cur !== document.body && cur !== root) {
+        if (cur.id !== 'app-home' && cur.classList.contains('app-view')) break;
+        const hasOtherApp = [...cur.querySelectorAll('.app-view, #app-chat, #app-offline, #app-settings, #v15CustomAppView')]
+          .some(el => el.id !== 'app-home');
+        if (hasOtherApp) break;
+        cur.classList.add('v17-desk-layer');
+        cur = cur.parentElement;
+      }
+    };
+    markSafe(grid);
+    markSafe(dock);
+    return grid;
+  }
+
+  function isAnyAppOpen() {
+    const grid = frame.querySelector('#homeGrid, #desktopGrid, #appGrid, .home-grid, .app-grid, .desktop-grid');
+    const views = frame.querySelectorAll('.app-view.active, #v15CustomAppView.active, #app-custom.active, [id^="app-capp-"].active');
+    for (const v of views) {
+      if (/^(app-home|home|home-view|homeScreen|desktop)$/i.test(v.id)) continue;
+      if (grid && v.contains(grid)) continue;
+      if (getComputedStyle(v).display !== 'none') return true;
+    }
+    return false;
+  }
+
+  function syncAppOpenState() {
+    if (!frame.querySelector('.v17-desk-layer')) markDesktopLayers();
+    frame.classList.toggle('v17-app-open', isAnyAppOpen());
+  }
+
+  function syncSmartViewport() {
+    if (!mobMq.matches) {
+      root.style.removeProperty('--v17-top');
+      root.style.removeProperty('--v17-bottom');
+      root.style.removeProperty('--v17-h');
+      frame.classList.remove('v17-kb-open');
+      return;
+    }
+
+    const ih = window.innerHeight || 0;
+    const vv = window.visualViewport;
+    const vvh = vv ? Math.round(vv.height) : ih;
+    const vvt = vv ? Math.round(vv.offsetTop || 0) : 0;
+    const focused = isTextFieldFocused();
+
+    // 未聚焦输入框时记录全屏基准高度
+    if (!focused && ih > 300) {
+      if (!baseInnerH || Math.abs(ih - vvh) < 60) baseInnerH = ih;
+      else baseInnerH = Math.max(baseInnerH, ih);
+    }
+
+    const nativeResized = baseInnerH > 0 && (baseInnerH - ih) > 100;
+    const vvOnlyResized = !nativeResized && vv && baseInnerH > 0 && (baseInnerH - vvh) > 100;
+    const kbOpen = nativeResized || vvOnlyResized || (focused && baseInnerH > 0 && vvh < baseInnerH - 60);
+    frame.classList.toggle('v17-kb-open', kbOpen);
+
+    if (vvOnlyResized) {
+      // 仅在浏览器未原生 resize（如 iOS / overlay 模式）时才按 visualViewport 定位
+      root.style.setProperty('--v17-top', vvt + 'px');
+      root.style.setProperty('--v17-bottom', 'auto');
+      root.style.setProperty('--v17-h', vvh + 'px');
+    } else {
+      // 安卓 WebView adjustResize 与常态：交还原生 inset:0，避免 --v14-vh 滞后造成 50px 空白抖动
+      root.style.setProperty('--v17-top', '0px');
+      root.style.setProperty('--v17-bottom', '0px');
+      root.style.setProperty('--v17-h', 'auto');
+    }
+
+    // 防止输入框聚焦把整页滚动拉偏
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+    if (frame.scrollTop) frame.scrollTop = 0;
+  }
+
+  function scheduleSync() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      syncAppOpenState();
+      syncSmartViewport();
+    });
+  }
+
+  window.addEventListener('resize', scheduleSync, { passive: true });
+  window.addEventListener('orientationchange', () => { baseInnerH = 0; setTimeout(scheduleSync, 160); }, { passive: true });
+  window.addEventListener('scroll', () => {
+    if (mobMq.matches && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  }, { passive: true });
+  window.visualViewport?.addEventListener?.('resize', scheduleSync, { passive: true });
+  window.visualViewport?.addEventListener?.('scroll', scheduleSync, { passive: true });
+  document.addEventListener('focusin', () => setTimeout(scheduleSync, 60), true);
+  document.addEventListener('focusout', () => setTimeout(scheduleSync, 120), true);
+
+  // 监听 App 切换，立刻隐藏/恢复桌面层（使用 visibility 保留桌面滚动位置与图标采样尺寸）
+  const obs = new MutationObserver(scheduleSync);
+  obs.observe(frame, { childList: true, attributes: true, attributeFilter: ['class', 'style'], subtree: false });
+
+  if (typeof window.openApp === 'function') {
+    const _prevOpen = window.openApp;
+    window.openApp = function(...args) {
+      const r = _prevOpen.apply(this, args);
+      scheduleSync();
+      return r;
+    };
+  }
+  if (typeof window.goHome === 'function') {
+    const _prevHome = window.goHome;
+    window.goHome = function(...args) {
+      const r = _prevHome.apply(this, args);
+      scheduleSync();
+      return r;
+    };
+  }
+
+  markDesktopLayers();
+  syncAppOpenState();
+  syncSmartViewport();
+  setTimeout(scheduleSync, 200);
+})();
+</script>
+<!-- ==================== 移动端键盘贴合与防桌面漏出补丁结束 ==================== -->
 </body>
 </html>
