@@ -17181,5 +17181,1646 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 移动端键盘贴合与防桌面漏出补丁结束 ==================== -->
+<!-- ==================== 2.0 积木 17【合并修复版：单档 storyState 隔离 · 记忆分档筛选与孤儿清理 · 微调三档 · 从他档复制 · APK级联删档弹窗 · 积木8×16修复】（粘贴在 积木 16 后、</body> 正上方） ==================== -->
+<style id="v2-patch17-style">
+  .p17-pill-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:7px 0}
+  .p17-pill{
+    padding:4px 9px;border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:rgba(245,245,247,.78);
+    white-space:nowrap;user-select:none;
+  }
+  .p17-pill.active{background:#fff;color:#000;border-color:#fff}
+  .p17-pill.warn{border-color:rgba(255,159,10,.5);color:#ffd08a;background:rgba(255,159,10,.12)}
+  .p17-pill.warn.active{background:#ff9f0a;color:#000;border-color:#ff9f0a}
+  .p17-mbadge{font-size:10px;padding:1.5px 6px;border-radius:6px;font-weight:600;white-space:nowrap}
+  .p17-mbadge.solo{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28)}
+  .p17-mbadge.link{background:rgba(100,210,255,.14);color:#9ee3ff;border:1px solid rgba(100,210,255,.28)}
+  .p17-mbadge.glob{background:rgba(48,209,88,.14);color:#8ef0a9;border:1px solid rgba(48,209,88,.26)}
+  .p17-mbadge.orphan{background:rgba(255,69,58,.18);color:#ffb0ab;border:1px solid rgba(255,69,58,.4)}
+  .p17-orphan-bar{
+    padding:9px 11px;border-radius:12px;margin-bottom:8px;
+    background:rgba(255,69,58,.14);border:1px solid rgba(255,69,58,.38);
+    display:flex;flex-direction:column;gap:6px;
+  }
+  .p17-tw-bar{
+    margin:12px 0 4px;padding:8px 10px;border-radius:12px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+    display:flex;flex-direction:column;gap:6px;
+  }
+  .p17-tw-bar + .section-title{margin-top:6px!important}
+  .p17-chip-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  .p17-chip{
+    padding:3px 8px;border-radius:8px;font-size:11px;font-weight:500;cursor:pointer;
+    background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);color:#f5f5f7;
+  }
+  .p17-chip:active{background:#fff;color:#000}
+  .p17-mode-box{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px}
+  .p17-mode-btn{
+    padding:10px 8px;border-radius:12px;text-align:center;cursor:pointer;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:rgba(245,245,247,.82);
+  }
+  .p17-mode-btn.on{background:#fff;color:#000;border-color:#fff}
+  .p17-mode-btn b{display:block;font-size:12.5px;margin-bottom:2px}
+  .p17-mode-btn span{display:block;font-size:10px;opacity:.75}
+  .p17-search-inp{
+    width:100%;padding:6px 10px;border-radius:10px;font-size:12px;outline:none;
+    background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.14);color:#f5f5f7;
+  }
+  .p17-empty-box{
+    text-align:center;padding:24px 10px;color:rgba(245,245,247,.55);font-size:12.5px;
+    border:1px dashed rgba(255,255,255,.16);border-radius:12px;margin:8px 0;
+  }
+</style>
+
+<script id="v2-patch17-module">
+(function initV2Patch17Merged() {
+  const _emptyCog = () => ({ charKnows:'', charUnknown:'', userKnows:'', userUnknown:'', charRelView:'', userRelView:'' });
+  const _emptyLedger = () => ({ promises:[], items:[], habits:[] });
+  const _emptyMeta = () => ({ text:'', persistent:false });
+  const _emptyStory = (tweakMode = 'shared') => ({
+    cognition: _emptyCog(), ledger: _emptyLedger(), pendingPromiseBrief: '',
+    tweakMode, tweaksLocal: [], tweaksOverlay: []
+  });
+  const _clone = v => { try { return structuredClone(v); } catch { return JSON.parse(JSON.stringify(v)); } };
+  const _chLabels = { online:'线上聊天', offline:'线下剧场', voice_call:'语音通话', video_call:'视频通话', other:'手动记忆' };
+
+  let _inMigrating = false;
+  let _scopedCtx = null;
+  let _suppressLedgerAppend = false;
+  const _msgOwnerCtxMap = new WeakMap();
+  const _onlineCtxByV16Tok = new Map();
+  const _applyQueueByChar = new Map();
+
+  function withScopedCharState(ctx, fn) {
+    if (!ctx?.char || !ctx?.storyState) return fn();
+    const ch = ctx.char, st = ctx.storyState;
+    const prevScope = _scopedCtx, prevCog = ch.cognition, prevLdg = ch.ledger, prevBrief = ch._pendingPromiseBrief;
+    const prevSave = AIRP.save;
+    let dirty = false, saveForce = false;
+    _scopedCtx = ctx;
+    ch.cognition = st.cognition || (st.cognition = _emptyCog());
+    ch.ledger = st.ledger || (st.ledger = _emptyLedger());
+    ch._pendingPromiseBrief = st.pendingPromiseBrief || '';
+    AIRP.save = function(force) { dirty = true; if (force) saveForce = true; };
+    try {
+      return fn();
+    } finally {
+      st.cognition = ch.cognition || _emptyCog();
+      st.ledger = ch.ledger || _emptyLedger();
+      st.pendingPromiseBrief = ch._pendingPromiseBrief || '';
+      ch.cognition = prevCog;
+      ch.ledger = prevLdg;
+      if (prevBrief === undefined) delete ch._pendingPromiseBrief;
+      else ch._pendingPromiseBrief = prevBrief;
+      AIRP.save = prevSave;
+      _scopedCtx = prevScope;
+      if (dirty) {
+        if (ctx.uid && AIRP.meta?.activeUserId !== ctx.uid) AIRP.db?.put?.('workspaces', ctx.uid, ctx.ws);
+        else prevSave?.call?.(AIRP, saveForce);
+      }
+    }
+  }
+
+  function _normalizeStoryObj(st, fallbackMode = 'shared') {
+    const out = (st && typeof st === 'object') ? st : _emptyStory(fallbackMode);
+    if (!out.cognition || typeof out.cognition !== 'object') out.cognition = _emptyCog();
+    if (!out.ledger || typeof out.ledger !== 'object') out.ledger = _emptyLedger();
+    if (!Array.isArray(out.ledger.promises)) out.ledger.promises = [];
+    if (!Array.isArray(out.ledger.items)) out.ledger.items = [];
+    if (!Array.isArray(out.ledger.habits)) out.ledger.habits = [];
+    if (typeof out.pendingPromiseBrief !== 'string') out.pendingPromiseBrief = '';
+    if (!['shared', 'slot', 'overlay'].includes(out.tweakMode)) out.tweakMode = fallbackMode;
+    if (!Array.isArray(out.tweaksLocal)) out.tweaksLocal = [];
+    if (!Array.isArray(out.tweaksOverlay)) out.tweaksOverlay = [];
+    return out;
+  }
+
+  function _fmtStoryTimeline(mems) {
+    if (!mems || !mems.length) return '';
+    return '[过往记忆（按故事发生先后顺序排列）]\n' + mems.map(m => {
+      const chLbl = _chLabels[m.channel || m.origin || (m.source === 'offline' ? 'offline' : 'online')] || '记忆';
+      const kind = m.type === 'big' ? '长期大总结' : '阶段小总结';
+      const t = (m.storyTime || '').trim() ? `故事时间：${m.storyTime.trim()} · ` : '';
+      return `#${m.seq || '?'} [${t}${chLbl} · ${kind}]\n${(m.content || '').trim()}`;
+    }).join('\n\n');
+  }
+
+  function _pushApplyCtx(charId, ctx) {
+    if (!charId || !ctx) return;
+    if (!_applyQueueByChar.has(charId)) _applyQueueByChar.set(charId, []);
+    const q = _applyQueueByChar.get(charId);
+    q.push({ ctx, ts: Date.now() });
+    if (q.length > 12) q.shift();
+  }
+  function _shiftApplyCtx(charId) {
+    const q = _applyQueueByChar.get(charId);
+    if (!q?.length) return null;
+    const now = Date.now();
+    while (q.length && now - q[0].ts > 15000) q.shift();
+    const item = q.shift();
+    return item ? item.ctx : null;
+  }
+
+  // ==================== 原函数引用 ====================
+  const _rawEnsureSlots = AIRP.offline?.ensureSlots?.bind(AIRP.offline);
+  const _rawCreateSlot = AIRP.offline?.createSlot?.bind(AIRP.offline);
+  const _rawSwitchSlot = AIRP.offline?.switchSlot?.bind(AIRP.offline);
+  const _rawRenderSlotBar = AIRP.offline?.renderSlotBar?.bind(AIRP.offline);
+  const _rawOffRenderList = AIRP.offline?.renderList?.bind(AIRP.offline);
+  const _rawOffBuild = AIRP.offline?._buildApiPayload?.bind(AIRP.offline);
+  const _rawOffBatchSaveMem = AIRP.offline?.batchSaveMem?.bind(AIRP.offline);
+  const _rawOffSaveMsgToMem = AIRP.offline?.saveMsgToMem?.bind(AIRP.offline);
+  const _rawOffEnterFromOn = AIRP.offline?._enterFromOnline?.bind(AIRP.offline);
+  const _rawOffRetToOn = AIRP.offline?.returnToOnline?.bind(AIRP.offline);
+  const _rawOffConfirmRet = AIRP.offline?._confirmReturnOnline?.bind(AIRP.offline);
+  const _rawOffOpenSettings = AIRP.offline?.openSettings?.bind(AIRP.offline);
+
+  const _rawEnsureBranches = AIRP.chat?.ensureBranches?.bind(AIRP.chat);
+  const _rawForkBranch = AIRP.chat?.forkBranch?.bind(AIRP.chat);
+  const _rawNewBlankBranch = AIRP.chat?.newBlankBranch?.bind(AIRP.chat);
+  const _rawSwitchBranch = AIRP.chat?.switchBranch?.bind(AIRP.chat);
+  const _rawChatBuildCog = AIRP.chat?.buildCogBlock?.bind(AIRP.chat);
+  const _rawChatApplyCog = AIRP.chat?.applyCogUpdate?.bind(AIRP.chat);
+  const _rawChatOpenSettings = AIRP.chat?.openSettings?.bind(AIRP.chat);
+
+  const _rawApiStream = AIRP.api?.stream?.bind(AIRP.api);
+
+  const _rawLdgEnsure = AIRP.ledger?.ensure?.bind(AIRP.ledger);
+  const _rawLdgRefreshBadges = AIRP.ledger?.refreshEntryBadges?.bind(AIRP.ledger);
+  const _rawLdgBuildBlk = AIRP.ledger?.buildPromptBlock?.bind(AIRP.ledger);
+  const _rawLdgOpenModal = AIRP.ledger?.openModal?.bind(AIRP.ledger);
+  const _rawLdgRenderModal = AIRP.ledger?.renderIntoModal?.bind(AIRP.ledger);
+  const _rawLdgBuildPanel = AIRP.ledger?.buildPanelHTML?.bind(AIRP.ledger);
+  const _rawLdgEditEntry = AIRP.ledger?.editEntry?.bind(AIRP.ledger);
+  const _rawLdgSavePromise = AIRP.ledger?._savePromise?.bind(AIRP.ledger);
+  const _rawLdgToggle = AIRP.ledger?.toggleEntry?.bind(AIRP.ledger);
+  const _rawLdgDel = AIRP.ledger?.delEntry?.bind(AIRP.ledger);
+  const _rawLdgCheckDue = AIRP.ledger?.checkDuePromises?.bind(AIRP.ledger);
+  const _rawLdgConfirmDue = AIRP.ledger?._confirmDue?.bind(AIRP.ledger);
+  const _rawLdgShowDiff = AIRP.ledger?.showCogDiffModal?.bind(AIRP.ledger);
+  const _rawLdgUndoDiff = AIRP.ledger?.undoCogDiff?.bind(AIRP.ledger);
+  const _rawLdgOpenQuickCog = AIRP.ledger?.openQuickCogEdit?.bind(AIRP.ledger);
+  const _rawLdgUpdQuickCog = AIRP.ledger?._updQuickCog?.bind(AIRP.ledger);
+
+  const _rawTwBuild = AIRP.tweaks?.buildPromptBlock?.bind(AIRP.tweaks);
+  const _rawTwSave = AIRP.tweaks?._saveIfLive?.bind(AIRP.tweaks);
+
+  const _rawSumSaveParsed = AIRP.summaryEngine?._saveParsedSummary?.bind(AIRP.summaryEngine);
+  const _rawManualSave = AIRP.manualSum?.saveComposer?.bind(AIRP.manualSum);
+  const _rawManualMulti = AIRP.manualSum?._execMulti?.bind(AIRP.manualSum);
+  const _rawManualEditSave = AIRP.manualSum?.saveEditMeta?.bind(AIRP.manualSum);
+  const _rawMemRender = AIRP.memory?.render?.bind(AIRP.memory);
+  const _rawUserSwitch = AIRP.userApp?.switchTo?.bind(AIRP.userApp);
+
+  // ==================== 1. 核心数据与隔离管理 AIRP.p17 ====================
+  AIRP.p17 = {
+    emptyStoryState: _emptyStory, emptyMeta: _emptyMeta, clone: _clone, withScopedCharState,
+
+    ensureMigrated(wsRef = AIRP.ws) {
+      if (!wsRef || !Array.isArray(wsRef.characters) || _inMigrating) return false;
+      _inMigrating = true;
+      let changed = false;
+      try {
+        if (!wsRef.chatBranches) wsRef.chatBranches = {};
+        if (!wsRef.offlineSlots) wsRef.offlineSlots = {};
+        if (!Array.isArray(wsRef.memories)) wsRef.memories = [];
+        const validBrIdsByChar = new Map(), slotMapByChar = new Map();
+
+        for (const ch of wsRef.characters) {
+          if (!ch?.id) continue;
+          const brObj = _rawEnsureBranches ? _rawEnsureBranches(ch.id, wsRef) : wsRef.chatBranches[ch.id];
+          const branches = brObj?.branches || [];
+          const brSet = new Set(branches.map(b => b.id));
+          validBrIdsByChar.set(ch.id, brSet);
+          const tplCog = ch.cognition ? _clone(ch.cognition) : _emptyCog();
+          const tplLdg = ch.ledger ? _clone(ch.ledger) : _emptyLedger();
+
+          for (const b of branches) {
+            if (!b.storyState) {
+              b.storyState = _normalizeStoryObj({ cognition: _clone(tplCog), ledger: _clone(tplLdg), tweakMode: 'shared' }, 'shared');
+              changed = true;
+            } else b.storyState = _normalizeStoryObj(b.storyState, 'shared');
+            if (!b.metaNote || typeof b.metaNote !== 'object') { b.metaNote = _emptyMeta(); changed = true; }
+          }
+
+          const slObj = _rawEnsureSlots ? _rawEnsureSlots(ch.id, wsRef) : wsRef.offlineSlots[ch.id];
+          const slots = slObj?.slots || [], slMap = new Map();
+          for (const s of slots) {
+            slMap.set(s.id, s);
+            if (!s.linkMode) {
+              if (s.linkedOnlineBranchId === '__none__') {
+                s.linkMode = 'standalone'; s.linkedOnlineBranchId = '__none__';
+              } else if (!s.linkedOnlineBranchId || s.linkedOnlineBranchId === '__auto__') {
+                const fb = branches.find(b => b.id === brObj?.activeBranchId) || branches[branches.length - 1] || branches[0];
+                if (fb) { s.linkMode = 'linked'; s.linkedOnlineBranchId = fb.id; }
+                else { s.linkMode = 'standalone'; s.linkedOnlineBranchId = '__none__'; }
+              } else if (brSet.has(s.linkedOnlineBranchId)) {
+                s.linkMode = 'linked';
+              } else {
+                s.linkMode = 'standalone'; s.linkedOnlineBranchId = '__none__'; s.detachedFromDeleted = true;
+              }
+              changed = true;
+            }
+            if (s.linkMode === 'standalone') {
+              if (s.allowGlobalMem === undefined) { s.allowGlobalMem = false; changed = true; }
+              if (!s.storyState) {
+                s.storyState = _normalizeStoryObj({ cognition: _clone(tplCog), ledger: _clone(tplLdg), tweakMode: 'slot' }, 'slot');
+                changed = true;
+              } else s.storyState = _normalizeStoryObj(s.storyState, 'slot');
+            }
+            if (!s.metaNote || typeof s.metaNote !== 'object') { s.metaNote = _emptyMeta(); changed = true; }
+          }
+          slotMapByChar.set(ch.id, slMap);
+        }
+
+        for (const m of wsRef.memories) {
+          if (!m || m.ownerType) continue;
+          changed = true;
+          m.origin = m.origin || m.channel || (m.source === 'offline' ? 'offline' : 'online');
+          if (m.charId === 'global') { m.ownerType = 'global'; m.branchId = ''; m.slotId = ''; continue; }
+          const slMap = slotMapByChar.get(m.charId), brSet = validBrIdsByChar.get(m.charId), brObj = wsRef.chatBranches[m.charId];
+          if (m.offlineSlotId) {
+            const sl = slMap?.get(m.offlineSlotId);
+            if (sl) {
+              if (sl.linkMode === 'standalone') {
+                m.ownerType = 'offline_slot'; m.slotId = sl.id; m.branchId = ''; m.onlineBranchId = '';
+              } else {
+                const bid = (m.onlineBranchId && brSet?.has(m.onlineBranchId)) ? m.onlineBranchId : sl.linkedOnlineBranchId;
+                m.ownerType = 'branch'; m.branchId = bid || ''; m.onlineBranchId = bid || ''; m.slotId = sl.id;
+              }
+            } else {
+              m.ownerType = 'offline_slot'; m.slotId = m.offlineSlotId; m.branchId = '';
+              m.p17OrphanHint = m.p17OrphanHint || (`已删档：${m.slotName || m.offlineSlotId}`);
+            }
+          } else if (m.onlineBranchId) {
+            m.ownerType = 'branch'; m.branchId = m.onlineBranchId; m.slotId = '';
+          } else {
+            const fbBid = brObj?.branches?.[0]?.id || '';
+            m.ownerType = 'branch'; m.branchId = fbBid; m.onlineBranchId = fbBid; m.slotId = '';
+          }
+        }
+      } finally { _inMigrating = false; }
+      if (changed && wsRef === AIRP.ws) setTimeout(() => AIRP.save?.(), 50);
+      return changed;
+    },
+
+    findBranch(charId, branchId, wsRef = AIRP.ws) {
+      return (!charId || !branchId) ? null : ((wsRef?.chatBranches?.[charId]?.branches || []).find(b => b.id === branchId) || null);
+    },
+    findSlot(charId, slotId, wsRef = AIRP.ws) {
+      return (!charId || !slotId) ? null : ((wsRef?.offlineSlots?.[charId]?.slots || []).find(s => s.id === slotId) || null);
+    },
+    resolveOnlineOwner(charId, branch, wsRef = AIRP.ws) {
+      this.ensureMigrated(wsRef);
+      const br = branch || AIRP.chat?.getBranch?.(charId, wsRef);
+      return br ? { ownerType: 'branch', charId, branchId: br.id, slotId: '' } : null;
+    },
+    resolveOfflineOwner(charId, slot, wsRef = AIRP.ws) {
+      this.ensureMigrated(wsRef);
+      const sl = slot || AIRP.offline?.getSlot?.(charId, wsRef);
+      if (!sl) return null;
+      if (sl.linkMode === 'standalone' || sl.linkedOnlineBranchId === '__none__') {
+        return { ownerType: 'offline_slot', charId, branchId: '', slotId: sl.id };
+      }
+      const br = this.findBranch(charId, sl.linkedOnlineBranchId, wsRef);
+      if (br) return { ownerType: 'branch', charId, branchId: br.id, slotId: sl.id };
+      return { ownerType: 'offline_slot', charId, branchId: '', slotId: sl.id, detached: true };
+    },
+    getStoryState(owner, charId = null, wsRef = AIRP.ws) {
+      if (!owner) return null;
+      const cid = owner.charId || charId;
+      if (owner.ownerType === 'branch' && owner.branchId) {
+        const br = this.findBranch(cid, owner.branchId, wsRef);
+        if (!br) return null;
+        if (!br.storyState) br.storyState = _emptyStory('shared');
+        return _normalizeStoryObj(br.storyState, 'shared');
+      }
+      if (owner.ownerType === 'offline_slot' && owner.slotId) {
+        const sl = this.findSlot(cid, owner.slotId, wsRef);
+        if (!sl) return null;
+        if (!sl.storyState) sl.storyState = _emptyStory('slot');
+        return _normalizeStoryObj(sl.storyState, 'slot');
+      }
+      return null;
+    },
+    getActiveRoomOwner(charId = null, forceChannel = null) {
+      const offActive = forceChannel === 'offline' || (!forceChannel && document.getElementById('app-offline')?.classList.contains('active') && AIRP.offline?.subView !== 'list');
+      if (offActive) {
+        const cid = charId || AIRP.offline?.charId;
+        return cid ? this.resolveOfflineOwner(cid, AIRP.offline.getSlot(cid)) : null;
+      }
+      const chatActive = forceChannel === 'online' || (!forceChannel && document.getElementById('app-chat')?.classList.contains('active') && AIRP.runtime?.chatSubView !== 'list');
+      if (chatActive) {
+        const cid = charId || AIRP.runtime?.activeChatCharId;
+        return cid ? this.resolveOnlineOwner(cid, AIRP.chat.getBranch(cid)) : null;
+      }
+      return null;
+    },
+    ownerExists(owner, wsRef = AIRP.ws) {
+      if (!owner) return false;
+      return owner.ownerType === 'branch'
+        ? Boolean(this.findBranch(owner.charId, owner.branchId, wsRef))
+        : (owner.ownerType === 'offline_slot' ? Boolean(this.findSlot(owner.charId, owner.slotId, wsRef)) : false);
+    },
+    getOwnerLabel(owner, charId = null, wsRef = AIRP.ws) {
+      if (!owner) return '默认模板（仅影响新独立档）';
+      const cid = owner.charId || charId;
+      if (owner.ownerType === 'offline_slot') return `🔒 仅本独立档「${this.findSlot(cid, owner.slotId, wsRef)?.name || '已删档'}」`;
+      return `🔗 联动同步·线上「${this.findBranch(cid, owner.branchId, wsRef)?.name || '已删分支'}」`;
+    },
+    getMemOwner(m, wsRef = AIRP.ws) {
+      if (!m) return { ownerType: 'global', branchId: '', slotId: '' };
+      if (!m.ownerType) this.ensureMigrated(wsRef);
+      if (m.ownerType === 'global' || m.charId === 'global') return { ownerType: 'global', branchId: '', slotId: '' };
+      if (m.ownerType === 'offline_slot') return { ownerType: 'offline_slot', branchId: '', slotId: m.slotId || m.offlineSlotId || '' };
+      return { ownerType: 'branch', branchId: m.branchId || m.onlineBranchId || '', slotId: m.slotId || m.offlineSlotId || '' };
+    },
+    isMemOrphan(m, wsRef = AIRP.ws) {
+      if (!m || m.ownerType === 'global' || m.charId === 'global') return false;
+      if (!(wsRef?.characters || []).some(c => c.id === m.charId)) return true;
+      const o = this.getMemOwner(m, wsRef);
+      if (o.ownerType === 'offline_slot') return !this.findSlot(m.charId, o.slotId, wsRef);
+      if (o.ownerType === 'branch') return !this.findBranch(m.charId, o.branchId, wsRef);
+      return false;
+    },
+    getPromptMemories(channel, charId, targetId, wsRef = AIRP.ws) {
+      this.ensureMigrated(wsRef);
+      let owner = null, allowGlobal = true;
+      if (channel === 'offline') {
+        const sl = this.findSlot(charId, targetId, wsRef);
+        if (!sl) return [];
+        owner = this.resolveOfflineOwner(charId, sl, wsRef);
+        allowGlobal = owner.ownerType === 'offline_slot' ? Boolean(sl.allowGlobalMem) : true;
+      } else {
+        owner = { ownerType: 'branch', charId, branchId: targetId, slotId: '' };
+      }
+      return (wsRef.memories || []).filter(m => {
+        if (!m || !m.enabled) return false;
+        const mo = this.getMemOwner(m, wsRef);
+        if (mo.ownerType === 'global') return allowGlobal;
+        if (m.charId !== charId) return false;
+        return owner.ownerType === 'offline_slot'
+          ? (mo.ownerType === 'offline_slot' && mo.slotId === owner.slotId)
+          : (mo.ownerType === 'branch' && mo.branchId === owner.branchId);
+      }).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    },
+    stampMemory(m, owner, origin, slotName = '') {
+      if (!m || !owner) return m;
+      m.origin = origin || m.origin || m.channel || 'manual';
+      if (owner.ownerType === 'global') {
+        m.ownerType = 'global'; m.branchId = ''; m.slotId = ''; m.onlineBranchId = ''; m.offlineSlotId = '';
+      } else if (owner.ownerType === 'offline_slot') {
+        m.ownerType = 'offline_slot'; m.branchId = ''; m.slotId = owner.slotId || '';
+        m.onlineBranchId = ''; m.offlineSlotId = owner.slotId || ''; m.source = 'offline';
+      } else {
+        m.ownerType = 'branch'; m.branchId = owner.branchId || ''; m.onlineBranchId = owner.branchId || '';
+        m.slotId = owner.slotId || ''; m.offlineSlotId = owner.slotId || '';
+        m.source = origin === 'offline' ? 'offline' : 'online';
+      }
+      if (slotName) m.slotName = slotName;
+      return m;
+    },
+    setTweakMode(channel, charId, mode, copyOpt = 'keep') {
+      if (!['shared', 'slot', 'overlay'].includes(mode)) return;
+      const owner = channel === 'offline'
+        ? this.resolveOfflineOwner(charId, AIRP.offline.getSlot(charId))
+        : this.resolveOnlineOwner(charId, AIRP.chat.getBranch(charId));
+      const st = this.getStoryState(owner, charId), ch = AIRP.ws?.characters?.find(c => c.id === charId);
+      if (!st || !ch) return;
+      st.tweakMode = mode;
+      if (copyOpt === 'copy_shared' && mode === 'slot') st.tweaksLocal = _clone(ch.tweaks || []);
+      if (copyOpt === 'copy_shared' && mode === 'overlay') st.tweaksOverlay = _clone(ch.tweaks || []);
+      if (copyOpt === 'blank' && mode === 'slot') st.tweaksLocal = [];
+      if (copyOpt === 'blank' && mode === 'overlay') st.tweaksOverlay = [];
+      AIRP.save();
+    },
+    convertSlotMode(charId, slotId, targetValue, { keepState = 'target', memAction = 'keep' } = {}) {
+      const ws = AIRP.ws, sl = this.findSlot(charId, slotId, ws); if (!sl) return;
+      const oldOwner = this.resolveOfflineOwner(charId, sl, ws);
+      if (targetValue === '__none__') {
+        if (sl.linkMode === 'standalone') return;
+        const srcSt = this.getStoryState(oldOwner, charId, ws);
+        sl.storyState = srcSt ? _clone(srcSt) : _emptyStory('slot');
+        if (sl.storyState.tweakMode === 'shared') sl.storyState.tweakMode = 'slot';
+        sl.linkMode = 'standalone'; sl.linkedOnlineBranchId = '__none__';
+        if (sl.allowGlobalMem === undefined) sl.allowGlobalMem = false;
+        if (memAction === 'copy' && oldOwner.ownerType === 'branch') {
+          const copies = (ws.memories || []).filter(m => m.charId === charId && m.ownerType === 'branch' && m.branchId === oldOwner.branchId && !m.merged)
+            .map(m => {
+              const c = _clone(m);
+              c.id = 'mem_cp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+              return this.stampMemory(c, { ownerType: 'offline_slot', slotId: sl.id }, m.origin || m.channel || 'offline', sl.name);
+            });
+          ws.memories.push(...copies);
+        }
+        AIRP.save(); showToast(`「${sl.name}」已分叉为纯独立档`);
+        return;
+      }
+      const br = this.findBranch(charId, targetValue, ws); if (!br) return showToast('目标线上分支不存在');
+      const oldSt = sl.storyState ? _clone(sl.storyState) : null;
+      if (keepState === 'local' && oldSt) br.storyState = _normalizeStoryObj(oldSt, br.storyState?.tweakMode || 'shared');
+      sl.linkMode = 'linked'; sl.linkedOnlineBranchId = br.id; delete sl.detachedFromDeleted;
+      if (memAction === 'merge') {
+        (ws.memories || []).forEach(m => {
+          if (m.charId === charId && m.ownerType === 'offline_slot' && m.slotId === sl.id) {
+            this.stampMemory(m, { ownerType: 'branch', branchId: br.id, slotId: sl.id }, m.origin || 'offline', sl.name);
+          }
+        });
+      }
+      AIRP.save(); showToast(`「${sl.name}」已联动至「${br.name}」`);
+    },
+    deleteOfflineSlot(charId, slotId, { memAction = 'delete' } = {}) {
+      const ws = AIRP.ws, o = ws?.offlineSlots?.[charId];
+      if (!o?.slots?.length || o.slots.length <= 1) return showToast('至少保留一个线下存档');
+      const sl = o.slots.find(s => s.id === slotId); if (!sl) return;
+      const genKey = `${AIRP.meta.activeUserId}:${charId}:${slotId}`;
+      try { AIRP.offline.abortMap.get(genKey)?.abort(); } catch {}
+      AIRP.offline.abortMap.delete(genKey);
+      if (sl.linkMode === 'standalone') {
+        ws.memories = (ws.memories || []).filter(m => !(m.charId === charId && m.ownerType === 'offline_slot' && m.slotId === slotId));
+      } else if (memAction === 'delete') {
+        ws.memories = (ws.memories || []).filter(m => !(m.charId === charId && (m.origin === 'offline' || m.source === 'offline') && m.slotId === slotId));
+      } else {
+        (ws.memories || []).forEach(m => { if (m.charId === charId && m.slotId === slotId && m.ownerType === 'branch') { m.slotId = ''; m.offlineSlotId = ''; } });
+      }
+      ws.failedSummaries = (ws.failedSummaries || []).filter(f => !(f.charId === charId && f.channel === 'offline' && f.slotId === slotId));
+      if (ws.wbStickyState) delete ws.wbStickyState[`offline:${charId}:${slotId}`];
+      o.slots = o.slots.filter(s => s.id !== slotId);
+      if (o.activeSlotId === slotId) o.activeSlotId = o.slots[0].id;
+      AIRP.save(); showToast(`已删除「${sl.name}」并完成关联清理`);
+    },
+    deleteOnlineBranch(charId, branchId, { deleteMem = true } = {}) {
+      const ws = AIRP.ws, brObj = ws?.chatBranches?.[charId];
+      if (!brObj?.branches?.length || brObj.branches.length <= 1) return showToast('至少保留一条线上分支');
+      const br = brObj.branches.find(b => b.id === branchId); if (!br) return;
+      let detachedN = 0;
+      (ws.offlineSlots?.[charId]?.slots || []).forEach(sl => {
+        if (sl.linkMode === 'linked' && sl.linkedOnlineBranchId === branchId) {
+          sl.storyState = br.storyState ? _clone(br.storyState) : _emptyStory('slot');
+          sl.linkMode = 'standalone'; sl.linkedOnlineBranchId = '__none__';
+          if (sl.allowGlobalMem === undefined) sl.allowGlobalMem = false;
+          sl.detachedFromDeleted = true; detachedN++;
+        }
+      });
+      const actGen = AIRP.activeGen?.get?.(`${AIRP.meta.activeUserId}:${charId}`);
+      if (actGen?.branchId === branchId) { try { actGen.abort.abort(); } catch {} }
+      if (deleteMem) ws.memories = (ws.memories || []).filter(m => !(m.charId === charId && m.ownerType === 'branch' && m.branchId === branchId));
+      ws.failedSummaries = (ws.failedSummaries || []).filter(f => !(f.charId === charId && f.channel !== 'offline' && f.slotId === branchId));
+      if (ws.wbStickyState) delete ws.wbStickyState[`online:${charId}:${branchId}`];
+      brObj.branches = brObj.branches.filter(b => b.id !== branchId);
+      if (brObj.activeBranchId === branchId) brObj.activeBranchId = brObj.branches[0].id;
+      AIRP.save(); showToast(`已删除「${br.name}」${detachedN ? `（${detachedN}个联动线下档已自动转独立）` : ''}`);
+    },
+    onQuickLinkSelect(charId, slotId, newVal) { AIRP.p17ui.openModeSwitchModal(charId, slotId, newVal); }
+  };
+
+  // ==================== 2. 界面工具辅助 & AIRP.p17ui ====================
+  const P17 = AIRP.p17;
+  if (AIRP.memory) {
+    AIRP.memory.scopeFilter = AIRP.memory.scopeFilter || 'all';
+    AIRP.memory.scopeTargetId = AIRP.memory.scopeTargetId || '';
+    AIRP.memory.p17Search = AIRP.memory.p17Search || '';
+    AIRP.memory.p17LedgerSel = AIRP.memory.p17LedgerSel || '';
+  }
+
+  function _listOwnerChoices(charId, includeDefaultTpl = false) {
+    const out = [];
+    if (includeDefaultTpl) out.push({ key: 'tpl', label: '角色默认模板', owner: null });
+    (AIRP.ws?.chatBranches?.[charId]?.branches || []).forEach(b => out.push({ key: 'br:' + b.id, label: `🔗 线上：${b.name}`, owner: { ownerType: 'branch', charId, branchId: b.id, slotId: '' }, obj: b }));
+    (AIRP.ws?.offlineSlots?.[charId]?.slots || []).filter(s => s.linkMode === 'standalone').forEach(s => out.push({ key: 'sl:' + s.id, label: `🔒 独立：${s.name}`, owner: { ownerType: 'offline_slot', charId, branchId: '', slotId: s.id }, obj: s }));
+    return out;
+  }
+  const _ownerKey = o => !o ? 'tpl' : (o.ownerType === 'offline_slot' ? ('sl:' + o.slotId) : ('br:' + o.branchId));
+  function _resolveEffectiveTweaks(ch, owner) {
+    if (!owner) return _clone(ch?.tweaks || []);
+    const st = P17.getStoryState(owner, ch?.id);
+    if (!st) return _clone(ch?.tweaks || []);
+    if (st.tweakMode === 'slot') return _clone(st.tweaksLocal || []);
+    if (st.tweakMode === 'overlay') return _clone([...(ch?.tweaks || []), ...(st.tweaksOverlay || [])]);
+    return _clone(ch?.tweaks || []);
+  }
+  const _getMemCountForOwner = (charId, owner) => (AIRP.ws?.memories || []).filter(m => {
+    if (m.charId !== charId) return false;
+    const mo = P17.getMemOwner(m);
+    return owner.ownerType === 'offline_slot' ? (mo.ownerType === 'offline_slot' && mo.slotId === owner.slotId) : (mo.ownerType === 'branch' && mo.branchId === owner.branchId);
+  }).length;
+  const _getMemCountForOfflineOrigin = (charId, slotId) => (AIRP.ws?.memories || []).filter(m =>
+    m.charId === charId && (m.origin === 'offline' || m.source === 'offline') && (m.slotId === slotId || m.offlineSlotId === slotId)
+  ).length;
+  function _memMatchesScope(m, scope, targetId) {
+    const mo = P17.getMemOwner(m);
+    const rawTid = targetId ? targetId.replace(/^(?:br|sl):/, '') : '';
+    if (scope === 'orphan') return P17.isMemOrphan(m);
+    if (scope === 'global') return mo.ownerType === 'global';
+    if (scope === 'solo') return mo.ownerType === 'offline_slot' && (!rawTid || mo.slotId === rawTid);
+    if (scope === 'branch') return mo.ownerType === 'branch' && (!rawTid || mo.branchId === rawTid);
+    if (targetId) {
+      if (targetId.startsWith('br:')) return mo.ownerType === 'branch' && mo.branchId === rawTid;
+      if (targetId.startsWith('sl:')) return mo.ownerType === 'offline_slot' && mo.slotId === rawTid;
+    }
+    return true;
+  }
+  function _renderOwnerBadgeHTML(m) {
+    if (P17.isMemOrphan(m)) return `<span class="p17-mbadge orphan">⚠️ 已删档残留</span>`;
+    const mo = P17.getMemOwner(m);
+    if (mo.ownerType === 'global') return `<span class="p17-mbadge glob">🌐 全局通用</span>`;
+    if (mo.ownerType === 'offline_slot') return `<span class="p17-mbadge solo">🔒 独立·${escapeHtml(P17.findSlot(m.charId, mo.slotId)?.name || m.slotName || '未知档')}</span>`;
+    const br = P17.findBranch(m.charId, mo.branchId);
+    return `<span class="p17-mbadge link">🔗 ${(m.origin === 'offline' || m.source === 'offline') ? '线下→' : ''}${escapeHtml(br?.name || m.slotName || '主线')}</span>`;
+  }
+  const _rerenderRoomSettings = ch => ch === 'offline' ? AIRP.offline.openSettings() : AIRP.chat.openSettings();
+  function _replaceSettingsRow(view, textKey, handler) {
+    const row = view && [...view.querySelectorAll('.g-row')].find(r => (r.textContent || '').includes(textKey));
+    if (row) { row.removeAttribute('onclick'); row.style.cursor = 'pointer'; row.onclick = handler; }
+  }
+  function _createSlotCore(initScene = '', linkBranchId = '__auto__', customName = '') {
+    const cid = AIRP.offline.charId; if (!cid) return null;
+    let resolvedMode = 'linked', resolvedBid = linkBranchId;
+    if (linkBranchId === '__none__') { resolvedMode = 'standalone'; resolvedBid = '__none__'; }
+    else if (!linkBranchId || linkBranchId === '__auto__') {
+      const curBr = AIRP.chat?.getBranch?.(cid);
+      resolvedBid = curBr ? curBr.id : '__none__';
+      resolvedMode = resolvedBid === '__none__' ? 'standalone' : 'linked';
+    }
+    const ns = _rawCreateSlot(initScene, resolvedBid, customName);
+    if (ns) {
+      ns.linkMode = resolvedMode; ns.linkedOnlineBranchId = resolvedBid; ns.metaNote = _emptyMeta();
+      if (resolvedMode === 'standalone') { ns.allowGlobalMem = false; ns.storyState = _emptyStory('slot'); }
+      AIRP.save();
+      if (AIRP.offline.subView === 'room') AIRP.offline.renderSlotBar();
+    }
+    return ns;
+  }
+
+  AIRP.p17ui = {
+    _nsState: null, _swState: null, _cpState: null,
+
+    openNewSlotWizard(charId) {
+      const cid = charId || AIRP.offline?.charId; if (!cid) return;
+      P17.ensureMigrated(AIRP.ws);
+      const o = AIRP.offline.ensureSlots(cid), brObj = AIRP.chat.ensureBranches(cid);
+      this._nsState = {
+        charId: cid, name: `线下档 #${o.slots.length + 1}`, mode: 'standalone',
+        linkBrId: brObj.activeBranchId || brObj.branches[0]?.id || '',
+        initSrc: 'template', copyNotes: true, copyMems: false, allowGlobalMem: false
+      };
+      this._renderNewSlotWizard();
+    },
+    _renderNewSlotWizard() {
+      const s = this._nsState; if (!s) return;
+      const brs = AIRP.ws?.chatBranches?.[s.charId]?.branches || [], sls = AIRP.ws?.offlineSlots?.[s.charId]?.slots || [];
+      const isSolo = s.mode === 'standalone', isFromSlot = s.initSrc.startsWith('sl:'), isFromBrOrSl = s.initSrc.startsWith('br:') || isFromSlot;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>开启新线下存档</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card" style="padding:10px 12px;margin-bottom:8px;">
+          <div class="g-label" style="margin-bottom:5px;">存档名称</div>
+          <input class="g-input" id="p17NsName" value="${escapeHtml(s.name)}" placeholder="如：咖啡馆初遇 AU" oninput="AIRP.p17ui._nsState.name=this.value">
+        </div>
+        <div class="p17-mode-box">
+          <div class="p17-mode-btn ${isSolo?'on':''}" onclick="AIRP.p17ui._nsState.mode='standalone';AIRP.p17ui._renderNewSlotWizard()"><b>🔒 纯独立新档</b><span>记忆/认知/档案全隔离</span></div>
+          <div class="p17-mode-btn ${!isSolo?'on':''}" onclick="AIRP.p17ui._nsState.mode='linked';AIRP.p17ui._renderNewSlotWizard()"><b>🔗 联动线上分支</b><span>与所选分支实时互通</span></div>
+        </div>
+        ${isSolo ? `
+          <div class="glass-card">
+            <div class="g-row col"><span class="g-label">初始设定来源（拷完彻底断开，互不影响）</span>
+              <select class="g-select" onchange="AIRP.p17ui._nsState.initSrc=this.value;AIRP.p17ui._renderNewSlotWizard()">
+                <option value="blank" ${s.initSrc==='blank'?'selected':''}>空白起步（完全架空新故事）</option>
+                <option value="template" ${s.initSrc==='template'?'selected':''}>套用角色默认模板（人设认知+档案+微调）</option>
+                ${brs.map(b => `<option value="br:${b.id}" ${s.initSrc==='br:'+b.id?'selected':''}>克隆线上「${escapeHtml(b.name)}」快照</option>`).join('')}
+                ${sls.map(x => `<option value="sl:${x.id}" ${s.initSrc==='sl:'+x.id?'selected':''}>克隆线下「${escapeHtml(x.name)}」快照</option>`).join('')}
+              </select>
+            </div>
+            ${isFromSlot ? `<div class="g-row"><span class="g-label" style="font-size:12.5px;">顺带复制原档场景笔记</span><label class="switch"><input type="checkbox" ${s.copyNotes?'checked':''} onchange="AIRP.p17ui._nsState.copyNotes=this.checked"><span class="slider"></span></label></div>` : ''}
+            ${isFromBrOrSl ? `<div class="g-row"><div><div class="g-label" style="font-size:12.5px;">顺带复制记忆作前情快照</div><div class="g-sub">默认不勾；勾上后作为本档独立记忆复制过来</div></div><label class="switch"><input type="checkbox" ${s.copyMems?'checked':''} onchange="AIRP.p17ui._nsState.copyMems=this.checked"><span class="slider"></span></label></div>` : ''}
+            <div class="g-row"><div><div class="g-label" style="font-size:12.5px;">允许读取「全局通用」记忆</div><div class="g-sub">默认关闭，保持独立故事纯净</div></div><label class="switch"><input type="checkbox" ${s.allowGlobalMem?'checked':''} onchange="AIRP.p17ui._nsState.allowGlobalMem=this.checked"><span class="slider"></span></label></div>
+          </div>` : `
+          <div class="glass-card"><div class="g-row col">
+            <span class="g-label">选择要联动的线上分支</span>
+            <select class="g-select" onchange="AIRP.p17ui._nsState.linkBrId=this.value">${brs.map(b => `<option value="${b.id}" ${s.linkBrId===b.id?'selected':''}>${escapeHtml(b.name)} (${b.messages.length}条)</option>`).join('')}</select>
+            <div class="g-sub">联动后，两边共享同一份记忆、认知与档案匣；修改任意一方都会实时同步。</div>
+          </div></div>`}
+        <button class="btn" style="margin-top:8px;" onclick="AIRP.p17ui._confirmNewSlot()">创建并进入存档</button>`);
+    },
+    _confirmNewSlot() {
+      const s = this._nsState; if (!s) return;
+      const name = (document.getElementById('p17NsName')?.value || s.name || '').trim();
+      if (!name) return showToast('请填写存档名称');
+      const cid = s.charId, ws = AIRP.ws, ch = ws.characters.find(c => c.id === cid);
+      const linkVal = s.mode === 'standalone' ? '__none__' : (s.linkBrId || '__none__');
+      AIRP.offline.charId = cid;
+      const ns = _createSlotCore('', linkVal, name); if (!ns) return;
+      if (ns.linkMode === 'standalone') {
+        ns.allowGlobalMem = Boolean(s.allowGlobalMem);
+        const st = _emptyStory('slot');
+        if (s.initSrc === 'template' && ch) {
+          st.cognition = ch.cognition ? _clone(ch.cognition) : _emptyCog();
+          st.ledger = ch.ledger ? _clone(ch.ledger) : _emptyLedger();
+          st.tweaksLocal = _clone(ch.tweaks || []);
+        } else if (s.initSrc.startsWith('br:')) {
+          const srcBr = P17.findBranch(cid, s.initSrc.slice(3), ws);
+          if (srcBr) {
+            const srcOwner = { ownerType: 'branch', charId: cid, branchId: srcBr.id, slotId: '' }, srcSt = P17.getStoryState(srcOwner, cid, ws);
+            st.cognition = _clone(srcSt?.cognition || _emptyCog());
+            st.ledger = _clone(srcSt?.ledger || _emptyLedger());
+            st.tweaksLocal = _resolveEffectiveTweaks(ch, srcOwner);
+            if (s.copyMems) this._cloneMemoriesToSlot(cid, srcOwner, ns);
+          }
+        } else if (s.initSrc.startsWith('sl:')) {
+          const srcSl = P17.findSlot(cid, s.initSrc.slice(3), ws);
+          if (srcSl) {
+            const srcOwner = P17.resolveOfflineOwner(cid, srcSl, ws), srcSt = P17.getStoryState(srcOwner, cid, ws);
+            st.cognition = _clone(srcSt?.cognition || _emptyCog());
+            st.ledger = _clone(srcSt?.ledger || _emptyLedger());
+            st.tweaksLocal = _resolveEffectiveTweaks(ch, srcOwner);
+            if (s.copyNotes && Array.isArray(srcSl.notes)) ns.notes = _clone(srcSl.notes);
+            if (s.copyMems) this._cloneMemoriesToSlot(cid, srcOwner, ns);
+          }
+        }
+        ns.storyState = st;
+      }
+      AIRP.save(); AIRP.ui.closeModal(); AIRP.offline.openRoom(cid, ns.id);
+      showToast(ns.linkMode === 'standalone' ? `🔒 已开启纯独立档「${name}」` : `🔗 已开启联动档「${name}」`);
+    },
+    _cloneMemoriesToSlot(charId, srcOwner, dstSlot) {
+      const ws = AIRP.ws;
+      const copies = (ws.memories || []).filter(m => {
+        if (m.charId !== charId || m.merged) return false;
+        const mo = P17.getMemOwner(m, ws);
+        return srcOwner.ownerType === 'offline_slot' ? (mo.ownerType === 'offline_slot' && mo.slotId === srcOwner.slotId) : (mo.ownerType === 'branch' && mo.branchId === srcOwner.branchId);
+      }).map(m => {
+        const c = _clone(m);
+        c.id = 'mem_cp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+        return P17.stampMemory(c, { ownerType: 'offline_slot', slotId: dstSlot.id }, m.origin || m.channel || 'offline', dstSlot.name);
+      });
+      if (copies.length) ws.memories.push(...copies);
+    },
+
+    openModeSwitchModal(charId, slotId, targetVal) {
+      const sl = P17.findSlot(charId, slotId); if (!sl) return;
+      const curVal = sl.linkMode === 'standalone' ? '__none__' : sl.linkedOnlineBranchId;
+      if (curVal === targetVal) return;
+      if (targetVal === '__none__') {
+        const srcBr = P17.findBranch(charId, sl.linkedOnlineBranchId);
+        const brMemCnt = srcBr ? _getMemCountForOwner(charId, { ownerType: 'branch', branchId: srcBr.id }) : 0;
+        this._swState = { charId, slotId, targetVal, memAction: 'copy' };
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>将「${escapeHtml(sl.name)}」转为纯独立档</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal();AIRP.offline.openSettings()">取消</button></div>
+          <div class="glass-card"><div class="g-row col">
+            <div class="g-sub">将把当前联动分支的认知、档案匣与设定微调<b>深拷贝</b>为本档独享副本，之后两边各自发展互不影响。</div>
+            <div class="g-label" style="margin-top:8px;">原有历史记忆（共 ${brMemCnt} 条）怎么处理？</div>
+            <select class="g-select" onchange="AIRP.p17ui._swState.memAction=this.value">
+              <option value="copy" selected>复制一份未归档记忆作为本档前情（推荐）</option>
+              <option value="none">不复制，本档记忆从空白重新记</option>
+            </select>
+          </div></div>
+          <button class="btn" onclick="AIRP.p17ui._confirmModeSwitch()">确认分叉为独立档</button>`);
+        return;
+      }
+      const dstBr = P17.findBranch(charId, targetVal); if (!dstBr) return;
+      const soloMemCnt = _getMemCountForOwner(charId, { ownerType: 'offline_slot', slotId });
+      this._swState = { charId, slotId, targetVal, keepState: 'target', memAction: 'archive' };
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>联动到线上「${escapeHtml(dstBr.name)}」</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal();AIRP.offline.openSettings()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><span class="g-label">认知与档案匣保留哪一边？</span>
+            <select class="g-select" onchange="AIRP.p17ui._swState.keepState=this.value">
+              <option value="target" selected>保留线上「${escapeHtml(dstBr.name)}」的设定</option>
+              <option value="local">用本独立档「${escapeHtml(sl.name)}」覆盖线上</option>
+            </select>
+          </div>
+          ${soloMemCnt > 0 ? `<div class="g-row col"><span class="g-label">本独立档现有 ${soloMemCnt} 条记忆怎么处理？</span>
+            <select class="g-select" onchange="AIRP.p17ui._swState.memAction=this.value">
+              <option value="archive" selected>停用保留（不删，以后可找回）</option>
+              <option value="merge">全部并入「${escapeHtml(dstBr.name)}」时间线</option>
+            </select>
+          </div>` : ''}
+        </div>
+        <button class="btn" onclick="AIRP.p17ui._confirmModeSwitch()">确认联动</button>`);
+    },
+    _confirmModeSwitch() {
+      const s = this._swState; if (!s) return;
+      if (s.targetVal !== '__none__' && s.memAction === 'archive') {
+        (AIRP.ws.memories || []).forEach(m => {
+          if (m.charId === s.charId && m.ownerType === 'offline_slot' && m.slotId === s.slotId) {
+            m.enabled = false; m.p17OrphanHint = m.p17OrphanHint || '转联动前归档';
+          }
+        });
+      }
+      P17.convertSlotMode(s.charId, s.slotId, s.targetVal, { keepState: s.keepState || 'target', memAction: s.memAction === 'archive' ? 'keep' : s.memAction });
+      AIRP.ui.closeModal(); AIRP.offline.openSettings();
+    },
+
+    openForkSlotModal(idx) {
+      const cid = AIRP.offline.charId, cur = AIRP.offline.getSlot(cid); if (!cur) return;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>从第 #${idx + 1} 层分叉新档</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><span class="g-label">新分支档名称</span><input class="g-input" id="p17FkName" value="${escapeHtml(cur.name + ' · 分支')}"></div>
+          <div class="g-row"><div><div class="g-label" style="font-size:12.5px;">分叉为纯独立档</div><div class="g-sub">勾上后独立拷贝设定与记忆，不跟随原线上分支</div></div><label class="switch"><input type="checkbox" id="p17FkSolo" ${cur.linkMode==='standalone'?'checked':''}><span class="slider"></span></label></div>
+        </div>
+        <button class="btn" onclick="AIRP.p17ui._execForkSlot(${idx})">创建分支档</button>`);
+    },
+    _execForkSlot(idx) {
+      const cid = AIRP.offline.charId, cur = AIRP.offline.getSlot(cid), o = AIRP.offline.ensureSlots(cid);
+      const name = (document.getElementById('p17FkName')?.value || '').trim(); if (!name) return showToast('请填写名称');
+      const beSolo = Boolean(document.getElementById('p17FkSolo')?.checked);
+      const slice = _clone(cur.messages.slice(0, idx + 1)), curOwner = P17.resolveOfflineOwner(cid, cur);
+      const ns = {
+        id: 'off_' + Date.now(), name, linkMode: beSolo ? 'standalone' : 'linked',
+        linkedOnlineBranchId: beSolo ? '__none__' : (cur.linkedOnlineBranchId || '__none__'),
+        notes: _clone(cur.notes || []), messages: slice,
+        summarizedCount: Math.min(cur.summarizedCount || 0, slice.length), metaNote: _emptyMeta(), createdAt: Date.now()
+      };
+      if (ns.linkMode === 'standalone') {
+        ns.allowGlobalMem = Boolean(cur.allowGlobalMem);
+        const st = P17.getStoryState(curOwner, cid);
+        ns.storyState = st ? _clone(st) : _emptyStory('slot');
+        this._cloneMemoriesToSlot(cid, curOwner, ns);
+      }
+      o.slots.push(ns); o.activeSlotId = ns.id;
+      AIRP.save(); AIRP.ui.closeModal(); AIRP.offline.renderSlotBar(); AIRP.offline.renderMessages();
+      showToast(`已分叉新档「${name}」`);
+    },
+
+    openRenameSlot(cid, sid) {
+      const sl = P17.findSlot(cid, sid); if (!sl) return;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>重命名线下存档</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><input class="g-input" id="p17RenSl" value="${escapeHtml(sl.name)}"></div></div>
+        <button class="btn" onclick="const n=document.getElementById('p17RenSl')?.value.trim();if(n){AIRP.p17.findSlot('${cid}','${sid}').name=n;AIRP.save();AIRP.ui.closeModal();AIRP.offline.openSettings();showToast('已重命名');}">保存</button>`);
+    },
+    openDeleteSlot(cid, sid) {
+      const sl = P17.findSlot(cid, sid); if (!sl) return;
+      const isSolo = sl.linkMode === 'standalone';
+      const memN = isSolo ? _getMemCountForOwner(cid, { ownerType: 'offline_slot', slotId: sid }) : _getMemCountForOfflineOrigin(cid, sid);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b style="color:#ff6961;">删除线下档「${escapeHtml(sl.name)}」</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col">
+          ${isSolo
+            ? `<div class="g-sub">这是 <b>🔒 纯独立档</b>，删除后将同时彻底清理本档对话、独立设定、待补总结与专属记忆（<b>${memN}</b> 条），并中止本档正在进行的生成。</div>`
+            : `<div class="g-sub">这是联动档（不会影响绑定的线上分支设定）。该档产生的记忆共有 <b>${memN}</b> 条，请选择处理方式：</div>
+               <select class="g-select" id="p17DelSlMem" style="margin-top:6px;"><option value="delete" selected>同时删除该线下档产生的 ${memN} 条记忆</option><option value="keep">保留在关联线上分支的时间线里</option></select>`}
+        </div></div>
+        <button class="btn danger" onclick="AIRP.p17.deleteOfflineSlot('${cid}','${sid}',{memAction:document.getElementById('p17DelSlMem')?.value||'delete'});AIRP.ui.closeModal();AIRP.offline.openRoom('${cid}')">确认删除</button>`);
+    },
+    openClearSlotMsgs(cid, sid) {
+      const sl = P17.findSlot(cid, sid); if (!sl) return;
+      const memN = sl.linkMode === 'standalone' ? _getMemCountForOwner(cid, { ownerType: 'offline_slot', slotId: sid }) : _getMemCountForOfflineOrigin(cid, sid);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b style="color:#ff6961;">清空「${escapeHtml(sl.name)}」消息</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row"><span class="g-sub">将清空本档全部 ${sl.messages.length} 条消息并重置总结进度。</span></div>
+          ${memN ? `<div class="g-row"><span class="g-label" style="font-size:12.5px;">同时删除本档记忆 (${memN}条)</span><label class="switch"><input type="checkbox" id="p17ClrSlMem"><span class="slider"></span></label></div>` : ''}
+        </div>
+        <button class="btn danger" onclick="AIRP.p17ui._execClearSlot('${cid}','${sid}')">确认清空</button>`);
+    },
+    _execClearSlot(cid, sid) {
+      const sl = P17.findSlot(cid, sid); if (!sl) return;
+      const delMem = Boolean(document.getElementById('p17ClrSlMem')?.checked);
+      sl.messages = []; sl.summarizedCount = 0;
+      if (AIRP.ws.wbStickyState) delete AIRP.ws.wbStickyState[`offline:${cid}:${sid}`];
+      if (delMem) {
+        if (sl.linkMode === 'standalone') AIRP.ws.memories = (AIRP.ws.memories || []).filter(m => !(m.charId === cid && m.ownerType === 'offline_slot' && m.slotId === sid));
+        else AIRP.ws.memories = (AIRP.ws.memories || []).filter(m => !(m.charId === cid && (m.origin === 'offline' || m.source === 'offline') && m.slotId === sid));
+      }
+      AIRP.save(); AIRP.ui.closeModal(); AIRP.offline.openRoom(cid, sid); showToast('已清空本档消息');
+    },
+    openRenameBranch(cid, bid) {
+      const br = P17.findBranch(cid, bid); if (!br) return;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>重命名线上分支</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><input class="g-input" id="p17RenBr" value="${escapeHtml(br.name)}"></div></div>
+        <button class="btn" onclick="const n=document.getElementById('p17RenBr')?.value.trim();if(n){AIRP.p17.findBranch('${cid}','${bid}').name=n;AIRP.save();AIRP.ui.closeModal();AIRP.chat.openSettings();showToast('已重命名');}">保存</button>`);
+    },
+    openDeleteBranch(cid, bid) {
+      const br = P17.findBranch(cid, bid); if (!br) return;
+      const memN = _getMemCountForOwner(cid, { ownerType: 'branch', branchId: bid });
+      const linkedSlots = (AIRP.ws.offlineSlots?.[cid]?.slots || []).filter(s => s.linkMode === 'linked' && s.linkedOnlineBranchId === bid);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b style="color:#ff6961;">删除线上分支「${escapeHtml(br.name)}」</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><div class="g-sub">共 ${br.messages.length} 条聊天记录。${linkedSlots.length ? `<br><b style="color:#ffd28c;">注意：有 ${linkedSlots.length} 个联动线下档（${escapeHtml(linkedSlots.map(s=>s.name).join('、'))}）将在删除前自动深拷贝转为独立档，避免丢失设定。</b>` : ''}</div></div>
+          ${memN ? `<div class="g-row"><span class="g-label" style="font-size:12.5px;">同时删除本分支记忆 (${memN}条)</span><label class="switch"><input type="checkbox" id="p17DelBrMem" checked><span class="slider"></span></label></div>` : ''}
+        </div>
+        <button class="btn danger" onclick="AIRP.p17.deleteOnlineBranch('${cid}','${bid}',{deleteMem:Boolean(document.getElementById('p17DelBrMem')?.checked??true)});AIRP.ui.closeModal();AIRP.chat.openRoom('${cid}')">确认删除</button>`);
+    },
+    openClearBranchMsgs(cid, bid) {
+      const br = P17.findBranch(cid, bid); if (!br) return;
+      const memN = _getMemCountForOwner(cid, { ownerType: 'branch', branchId: bid });
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b style="color:#ff6961;">清空「${escapeHtml(br.name)}」消息</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row"><span class="g-sub">将清空本分支全部 ${br.messages.length} 条消息并重置总结进度。</span></div>
+          ${memN ? `<div class="g-row"><span class="g-label" style="font-size:12.5px;">同时删除本分支记忆 (${memN}条)</span><label class="switch"><input type="checkbox" id="p17ClrBrMem"><span class="slider"></span></label></div>` : ''}
+        </div>
+        <button class="btn danger" onclick="AIRP.p17ui._execClearBranch('${cid}','${bid}')">确认清空</button>`);
+    },
+    _execClearBranch(cid, bid) {
+      const br = P17.findBranch(cid, bid); if (!br) return;
+      const delMem = Boolean(document.getElementById('p17ClrBrMem')?.checked);
+      br.messages = []; br.summarizedCount = 0; br.turnSwipes = {};
+      if (AIRP.ws.wbStickyState) delete AIRP.ws.wbStickyState[`online:${cid}:${bid}`];
+      if (delMem) AIRP.ws.memories = (AIRP.ws.memories || []).filter(m => !(m.charId === cid && m.ownerType === 'branch' && m.branchId === bid));
+      AIRP.save(); AIRP.ui.closeModal(); AIRP.chat.openRoom(cid); showToast('已清空本分支消息');
+    },
+
+    openCopyStateModal(charId, targetOwner, defaultPart = 'cog', fromChannel = 'offline') {
+      const choices = _listOwnerChoices(charId, true).filter(c => c.key !== _ownerKey(targetOwner));
+      if (!choices.length) return showToast('暂无其他可复制的存档');
+      this._cpState = { charId, targetOwner, fromChannel, srcKey: choices[0].key, doCog: defaultPart === 'cog', doLdg: defaultPart === 'ldg', doTw: defaultPart === 'tw', mode: 'replace' };
+      const ch = AIRP.ws.characters.find(c => c.id === charId);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>从他档复制设定</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><span class="g-label">复制来源（深拷贝，之后互不影响）</span><select class="g-select" onchange="AIRP.p17ui._cpState.srcKey=this.value">${choices.map(c => `<option value="${c.key}">${escapeHtml(c.label)}</option>`).join('')}</select></div>
+          <div class="g-row"><span class="g-label" style="font-size:12.5px;">信息差与关系认知</span><label class="switch"><input type="checkbox" ${this._cpState.doCog?'checked':''} onchange="AIRP.p17ui._cpState.doCog=this.checked"><span class="slider"></span></label></div>
+          <div class="g-row"><span class="g-label" style="font-size:12.5px;">角色档案匣（约定/物品/习惯）</span><label class="switch"><input type="checkbox" ${this._cpState.doLdg?'checked':''} onchange="AIRP.p17ui._cpState.doLdg=this.checked"><span class="slider"></span></label></div>
+          <div class="g-row"><span class="g-label" style="font-size:12.5px;">设定微调（tweaks）</span><label class="switch"><input type="checkbox" ${this._cpState.doTw?'checked':''} onchange="AIRP.p17ui._cpState.doTw=this.checked"><span class="slider"></span></label></div>
+          <div class="g-row"><span class="g-label" style="font-size:12.5px;">写入方式</span><select class="g-select" style="width:auto;" onchange="AIRP.p17ui._cpState.mode=this.value"><option value="replace">覆盖当前</option><option value="append">追加合并（保留现有）</option></select></div>
+        </div>
+        <div class="g-sub" style="margin-bottom:8px;">目标：${escapeHtml(P17.getOwnerLabel(targetOwner, charId))} · ${escapeHtml(ch?.name || '')}</div>
+        <button class="btn" onclick="AIRP.p17ui._execCopyState()">立即复制</button>`);
+    },
+    _execCopyState() {
+      const s = this._cpState; if (!s) return;
+      if (!s.doCog && !s.doLdg && !s.doTw) return showToast('请至少勾选一项');
+      const ch = AIRP.ws.characters.find(c => c.id === s.charId); if (!ch) return;
+      const srcChoice = _listOwnerChoices(s.charId, true).find(c => c.key === s.srcKey); if (!srcChoice) return;
+      const srcSt = srcChoice.owner ? P17.getStoryState(srcChoice.owner, s.charId) : null;
+      const dstSt = s.targetOwner ? P17.getStoryState(s.targetOwner, s.charId) : null;
+      if (!dstSt) return showToast('目标存档不存在');
+      if (s.doCog) {
+        const sc = _clone(srcSt ? srcSt.cognition : (ch.cognition || _emptyCog()));
+        if (s.mode === 'replace') dstSt.cognition = sc;
+        else Object.keys(sc).forEach(k => { if (sc[k] && !dstSt.cognition[k]) dstSt.cognition[k] = sc[k]; });
+      }
+      if (s.doLdg) {
+        const sl = _clone(srcSt ? srcSt.ledger : (ch.ledger || _emptyLedger()));
+        if (s.mode === 'replace') dstSt.ledger = sl;
+        else {
+          (sl.promises || []).forEach(p => { if (!dstSt.ledger.promises.some(x => x.title === p.title)) dstSt.ledger.promises.push(p); });
+          (sl.items || []).forEach(it => { if (!dstSt.ledger.items.some(x => x.text === it.text)) dstSt.ledger.items.push(it); });
+          (sl.habits || []).forEach(h => { if (!dstSt.ledger.habits.some(x => x.text === h.text)) dstSt.ledger.habits.push(h); });
+        }
+      }
+      let autoSw = false;
+      if (s.doTw) {
+        const tws = _resolveEffectiveTweaks(ch, srcChoice.owner);
+        if (dstSt.tweakMode === 'shared') { dstSt.tweakMode = 'slot'; autoSw = true; }
+        const field = dstSt.tweakMode === 'overlay' ? 'tweaksOverlay' : 'tweaksLocal';
+        if (s.mode === 'replace') dstSt[field] = tws;
+        else tws.forEach(t => { if (!dstSt[field].some(x => x.title === t.title && x.content === t.content)) dstSt[field].push(t); });
+      }
+      AIRP.save(); AIRP.ui.closeModal();
+      showToast(autoSw ? '已复制（微调已自动切为本档独立以防误改共用）' : '设定复制完成');
+      if (s.fromChannel === 'memory') AIRP.memory.render();
+      else if (s.fromChannel === 'ledger_modal') AIRP.ledger.renderIntoModal();
+      else _rerenderRoomSettings(s.fromChannel);
+    },
+
+    buildTweakModeBar(channel, charId) {
+      const ch = AIRP.ws?.characters?.find(c => c.id === charId); if (!ch) return null;
+      const owner = channel === 'offline' ? P17.resolveOfflineOwner(charId, AIRP.offline.getSlot(charId)) : P17.resolveOnlineOwner(charId, AIRP.chat.getBranch(charId));
+      const st = P17.getStoryState(owner, charId); if (!st) return null;
+      const mode = st.tweakMode || 'shared';
+      const sharedN = (ch.tweaks || []).filter(x => x.enabled && (x.content || '').trim()).length, localN = (st.tweaksLocal || []).length;
+      const desc = mode === 'shared' ? `跟随角色共用版（当前 ${sharedN} 条；改一处同步所有选「共用」的档）`
+        : mode === 'slot' ? `仅本档独立生效（切回共用时本档 ${localN} 条草稿不会丢）`
+        : `叠加模式：自动带入共用版 ${sharedN} 条 + 下方本档专属加料`;
+      const bar = document.createElement('div');
+      bar.id = `p17TwBar_${channel}`; bar.className = 'p17-tw-bar';
+      bar.innerHTML = `
+        <div class="segmented" style="margin:0;">
+          <button class="${mode==='shared'?'active':''}" onclick="AIRP.p17.setTweakMode('${channel}','${charId}','shared');${channel==='offline'?'AIRP.offline':'AIRP.chat'}.openSettings()">跟随共用</button>
+          <button class="${mode==='slot'?'active':''}" onclick="AIRP.p17ui.pickTweakMode('${channel}','${charId}','slot')">本档独立</button>
+          <button class="${mode==='overlay'?'active':''}" onclick="AIRP.p17ui.pickTweakMode('${channel}','${charId}','overlay')">叠加模式</button>
+        </div>
+        <div class="g-sub" style="font-size:11px;">${desc}</div>
+        <div class="p17-chip-row">
+          ${mode!=='shared'?`<span class="p17-chip" onclick="AIRP.p17ui.copySharedToTweak('${channel}','${charId}')">抄共用底稿</span>`:''}
+          <span class="p17-chip" onclick="AIRP.p17ui.openCopyStateModal('${charId}',${JSON.stringify(owner).replace(/"/g,'&quot;')},'tw','${channel}')">从他档复制</span>
+          ${mode!=='shared'?`<span class="p17-chip" onclick="AIRP.p17ui.pushTweaksToShared('${channel}','${charId}')">覆盖回共用</span>`:''}
+        </div>`;
+      return bar;
+    },
+    pickTweakMode(channel, charId, targetMode) {
+      const owner = channel === 'offline' ? P17.resolveOfflineOwner(charId, AIRP.offline.getSlot(charId)) : P17.resolveOnlineOwner(charId, AIRP.chat.getBranch(charId));
+      const st = P17.getStoryState(owner, charId), ch = AIRP.ws.characters.find(c => c.id === charId);
+      const existing = targetMode === 'slot' ? (st?.tweaksLocal || []) : (st?.tweaksOverlay || []);
+      if (targetMode === 'slot' && !existing.length && (ch?.tweaks || []).length) {
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>切到「本档独立」微调</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+          <div class="glass-card"><div class="g-row col"><div class="g-sub">本档目前还没有独立草稿，你要先抄一份共用版（${ch.tweaks.length} 条）当底稿吗？</div></div></div>
+          <div style="display:flex;gap:7px;">
+            <button class="btn ghost" style="flex:1;" onclick="AIRP.p17.setTweakMode('${channel}','${charId}','slot','blank');AIRP.ui.closeModal();${channel==='offline'?'AIRP.offline':'AIRP.chat'}.openSettings()">空白开写</button>
+            <button class="btn" style="flex:1;" onclick="AIRP.p17.setTweakMode('${channel}','${charId}','slot','copy_shared');AIRP.ui.closeModal();${channel==='offline'?'AIRP.offline':'AIRP.chat'}.openSettings()">抄共用底稿</button>
+          </div>`);
+        return;
+      }
+      P17.setTweakMode(channel, charId, targetMode, 'keep'); _rerenderRoomSettings(channel);
+    },
+    copySharedToTweak(channel, charId) {
+      const owner = channel === 'offline' ? P17.resolveOfflineOwner(charId, AIRP.offline.getSlot(charId)) : P17.resolveOnlineOwner(charId, AIRP.chat.getBranch(charId));
+      P17.setTweakMode(channel, charId, P17.getStoryState(owner, charId).tweakMode, 'copy_shared');
+      showToast('已拉取共用版作为本档底稿'); _rerenderRoomSettings(channel);
+    },
+    pushTweaksToShared(channel, charId) {
+      const ch = AIRP.ws.characters.find(c => c.id === charId); if (!ch) return;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>覆盖回角色共用微调？</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><div class="g-sub">将用当前档的内容覆盖「${escapeHtml(ch.name)}」的默认共用版微调，会影响其他选了「跟随共用」或「叠加模式」的存档。</div></div></div>
+        <button class="btn" onclick="AIRP.p17ui._execPushTw('${channel}','${charId}')">确认覆盖回共用</button>`);
+    },
+    _execPushTw(channel, charId) {
+      const ch = AIRP.ws.characters.find(c => c.id === charId);
+      const owner = channel === 'offline' ? P17.resolveOfflineOwner(charId, AIRP.offline.getSlot(charId)) : P17.resolveOnlineOwner(charId, AIRP.chat.getBranch(charId));
+      const st = P17.getStoryState(owner, charId); if (!ch || !st) return;
+      ch.tweaks = st.tweakMode === 'overlay' ? _clone([...(ch.tweaks || []), ...(st.tweaksOverlay || [])]) : _clone(st.tweaksLocal || []);
+      AIRP.save(); AIRP.ui.closeModal(); showToast('已覆盖回角色共用微调'); _rerenderRoomSettings(channel);
+    },
+
+    openClaimMemModal(memId) {
+      const m = (AIRP.ws.memories || []).find(x => x.id === memId); if (!m) return;
+      const chars = AIRP.ws.characters || [], curCid = chars.some(c => c.id === m.charId) ? m.charId : (chars[0]?.id || 'global');
+      const opts = curCid !== 'global' ? _listOwnerChoices(curCid, false) : [];
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>认领 / 迁入记忆归属</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><span class="g-label">目标角色</span><select class="g-select" id="p17ClmChar" onchange="AIRP.p17ui._refreshClaimTargets(this.value)">${chars.map(c=>`<option value="${c.id}" ${c.id===curCid?'selected':''}>${escapeHtml(c.name)}</option>`).join('')}<option value="global" ${curCid==='global'?'selected':''}>全局通用</option></select></div>
+          <div class="g-row col" id="p17ClmRow" style="display:${curCid==='global'?'none':'flex'};"><span class="g-label">目标存档 / 分支</span><select class="g-select" id="p17ClmTarget">${opts.map(o=>`<option value="${o.key}">${escapeHtml(o.label)}</option>`).join('')}</select></div>
+        </div>
+        <div style="display:flex;gap:7px;">
+          <button class="btn danger" style="flex:1;" onclick="AIRP.memory.del('${memId}');AIRP.ui.closeModal()">直接删除</button>
+          <button class="btn" style="flex:1;" onclick="AIRP.p17ui._execClaimMem('${memId}')">确认迁入</button>
+        </div>`);
+    },
+    _refreshClaimTargets(cid) {
+      const row = document.getElementById('p17ClmRow'), sel = document.getElementById('p17ClmTarget'); if (!row || !sel) return;
+      if (cid === 'global') { row.style.display = 'none'; return; }
+      row.style.display = 'flex';
+      sel.innerHTML = _listOwnerChoices(cid, false).map(o => `<option value="${o.key}">${escapeHtml(o.label)}</option>`).join('');
+    },
+    _execClaimMem(memId) {
+      const m = (AIRP.ws.memories || []).find(x => x.id === memId); if (!m) return;
+      const cid = document.getElementById('p17ClmChar')?.value || 'global', tk = document.getElementById('p17ClmTarget')?.value || '';
+      m.charId = cid; delete m.p17OrphanHint;
+      if (cid === 'global') P17.stampMemory(m, { ownerType: 'global' }, m.origin || 'manual', '');
+      else if (tk.startsWith('sl:')) P17.stampMemory(m, { ownerType: 'offline_slot', slotId: tk.slice(3) }, m.origin || 'offline', P17.findSlot(cid, tk.slice(3))?.name || '');
+      else if (tk.startsWith('br:')) P17.stampMemory(m, { ownerType: 'branch', branchId: tk.slice(3), slotId: '' }, m.origin || 'online', P17.findBranch(cid, tk.slice(3))?.name || '');
+      AIRP.save(); AIRP.ui.closeModal(); AIRP.memory.render(); showToast('已迁移至目标存档');
+    },
+    confirmCleanOrphans() {
+      const orps = (AIRP.ws.memories || []).filter(m => P17.isMemOrphan(m)); if (!orps.length) return showToast('没有需要清理的残留记忆');
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b style="color:#ff6961;">清理已删档残留记忆</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><div class="g-sub">检测到 <b>${orps.length}</b> 条指向已删除存档/分支/角色的旧记忆。清理不会影响任何现存存档。</div></div></div>
+        <button class="btn danger" onclick="AIRP.ws.memories=(AIRP.ws.memories||[]).filter(m=>!AIRP.p17.isMemOrphan(m));AIRP.save();AIRP.ui.closeModal();AIRP.memory.scopeFilter='all';AIRP.memory.render();showToast('已清理全部残留记忆')">彻底清理 (${orps.length} 条)</button>`);
+    },
+
+    openSafeBigSummaryModal(charId = null) {
+      const chars = AIRP.ws.characters || []; if (!chars.length) return showToast('请先创建角色');
+      const cid = charId || (AIRP.memory.charFilter !== 'all' ? AIRP.memory.charFilter : chars[0].id);
+      const opts = _listOwnerChoices(cid, false); if (!opts.length) return showToast('暂无可用存档');
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>选择要合并大总结的存档</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card">
+          <div class="g-row col"><span class="g-label">角色</span><select class="g-select" id="p17BigChar" onchange="AIRP.p17ui._refreshBigTargets(this.value)">${chars.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+          <div class="g-row col"><span class="g-label">仅合并此存档内的小总结（不混锅）</span><select class="g-select" id="p17BigTarget">${opts.map(o=>`<option value="${o.key}">${escapeHtml(o.label)}</option>`).join('')}</select></div>
+        </div>
+        <button class="btn" onclick="AIRP.p17ui._execSafeBig()">进入手写大总结工坊</button>`);
+    },
+    _refreshBigTargets(cid) {
+      const sel = document.getElementById('p17BigTarget');
+      if (sel) sel.innerHTML = _listOwnerChoices(cid, false).map(o => `<option value="${o.key}">${escapeHtml(o.label)}</option>`).join('');
+    },
+    _execSafeBig() {
+      const cid = document.getElementById('p17BigChar')?.value, tk = document.getElementById('p17BigTarget')?.value || ''; if (!cid || !tk) return;
+      const isOff = tk.startsWith('sl:'), tid = tk.slice(3);
+      const smalls = (AIRP.ws.memories || []).filter(m => {
+        if (m.charId !== cid || m.type !== 'small' || m.merged || !m.enabled) return false;
+        const mo = P17.getMemOwner(m);
+        return isOff ? (mo.ownerType === 'offline_slot' && mo.slotId === tid) : (mo.ownerType === 'branch' && mo.branchId === tid);
+      }).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      AIRP.ui.closeModal();
+      AIRP.manualSum.openComposer({
+        charId: cid, channel: isOff ? 'offline' : 'online', slotId: tid, type: 'big',
+        customRefText: smalls.map(m => `#${m.seq} [${m.storyTime || '未注明剧情时间'}]\n${m.content}`).join('\n\n') || '（当前存档暂无未合并小总结，仍可直接手写长期记忆）',
+        refTitle: `展开参考本档 ${smalls.length} 条生效小总结`,
+        archiveSmallIds: smalls.map(m => m.id), advanceProgress: false, showRef: smalls.length > 0
+      });
+    },
+    setMemScope(scope) { AIRP.memory.scopeFilter = scope; AIRP.memory.scopeTargetId = ''; AIRP.memory.render(); },
+    setMemTarget(val) {
+      AIRP.memory.scopeTargetId = val;
+      if (val.startsWith('sl:')) AIRP.memory.scopeFilter = 'solo';
+      else if (val.startsWith('br:')) AIRP.memory.scopeFilter = 'branch';
+      AIRP.memory.render();
+    }
+  };
+
+  // ==================== 3. 挂接：metaNote 按档独立 ====================
+  if (AIRP.chat) {
+    Object.defineProperty(AIRP.chat, 'metaNote', {
+      configurable: true,
+      get() {
+        const cid = AIRP.runtime?.activeChatCharId; if (!cid || !AIRP.ws) return _emptyMeta();
+        const br = this.getBranch(cid); if (!br.metaNote) br.metaNote = _emptyMeta();
+        return br.metaNote;
+      },
+      set(v) {
+        const cid = AIRP.runtime?.activeChatCharId; if (!cid || !AIRP.ws) return;
+        this.getBranch(cid).metaNote = (v && typeof v === 'object') ? { text: String(v.text || ''), persistent: Boolean(v.persistent) } : _emptyMeta();
+      }
+    });
+  }
+  if (AIRP.offline) {
+    Object.defineProperty(AIRP.offline, 'metaNote', {
+      configurable: true,
+      get() {
+        const cid = this.charId; if (!cid || !AIRP.ws) return _emptyMeta();
+        const sl = this.getSlot(cid); if (!sl.metaNote) sl.metaNote = _emptyMeta();
+        return sl.metaNote;
+      },
+      set(v) {
+        const cid = this.charId; if (!cid || !AIRP.ws) return;
+        this.getSlot(cid).metaNote = (v && typeof v === 'object') ? { text: String(v.text || ''), persistent: Boolean(v.persistent) } : _emptyMeta();
+      }
+    });
+  }
+
+  // ==================== 4. 挂接：线下核心 / 流转 / 积木8×16修复 / 界面 ====================
+  if (AIRP.offline) {
+    AIRP.offline.resolveLinkedOnlineBranch = function(charId, slot, wsRef = AIRP.ws) {
+      if (!slot) return null;
+      if (!_inMigrating) P17.ensureMigrated(wsRef);
+      if (slot.linkMode === 'standalone' || slot.linkedOnlineBranchId === '__none__') return null;
+      return (slot.linkedOnlineBranchId && slot.linkedOnlineBranchId !== '__auto__') ? P17.findBranch(charId, slot.linkedOnlineBranchId, wsRef) : null;
+    };
+    AIRP.offline.ensureSlots = function(charId, wsRef = AIRP.ws) {
+      const o = _rawEnsureSlots(charId, wsRef);
+      if (!_inMigrating) P17.ensureMigrated(wsRef);
+      return o;
+    };
+    AIRP.offline.createSlot = function(initScene = '', linkBranchId = '__auto__', customName = '') {
+      if (!initScene && !customName && arguments.length === 0) { AIRP.p17ui.openNewSlotWizard(this.charId); return null; }
+      return _createSlotCore(initScene, linkBranchId, customName);
+    };
+    AIRP.offline.forkSlotFrom = idx => AIRP.p17ui.openForkSlotModal(idx);
+    AIRP.offline.switchSlot = function(sid) {
+      _rawSwitchSlot(sid);
+      const owner = P17.resolveOfflineOwner(this.charId, this.getSlot(this.charId));
+      this.renderMetaBar?.();
+      showToast(`已切至 ${P17.getOwnerLabel(owner, this.charId)}`);
+    };
+    AIRP.offline.renderSlotBar = function() {
+      _rawRenderSlotBar();
+      const sel = document.querySelector('#offSlotBar .off-slot-sel'); if (!sel || !this.charId) return;
+      const o = this.ensureSlots(this.charId);
+      [...sel.options].forEach(opt => {
+        const s = o.slots.find(x => x.id === opt.value); if (!s) return;
+        const pfx = s.linkMode === 'standalone' ? '🔒 ' : '🔗 ';
+        if (!opt.textContent.startsWith('🔒') && !opt.textContent.startsWith('🔗')) opt.textContent = pfx + opt.textContent;
+      });
+    };
+    AIRP.offline.renderList = function() {
+      _rawOffRenderList();
+      const box = document.getElementById('offListView'); if (!box) return;
+      box.querySelectorAll('.glass-card[onclick*="AIRP.offline.openRoom"]').forEach(card => {
+        const cid = card.getAttribute('onclick')?.match(/openRoom\('([^']+)'\)/)?.[1]; if (!cid) return;
+        const sl = AIRP.offline.getSlot(cid), row = card.querySelector('[style*="flex-wrap:wrap"]'); if (!sl || !row) return;
+        row.querySelectorAll('.p17-list-tag').forEach(x => x.remove());
+        if (sl.linkMode === 'standalone') row.insertAdjacentHTML('beforeend', `<span class="p17-mbadge solo p17-list-tag">🔒 独立</span>`);
+        else {
+          const oldLink = [...row.querySelectorAll('.badge.active-tag')].find(b => b.textContent.includes('⇄'));
+          if (oldLink) oldLink.textContent = '🔗 ' + oldLink.textContent.replace(/^⇄\s*/, '');
+        }
+      });
+    };
+    AIRP.offline.collectChronologicalMemories = (charId, slot, wsRef = AIRP.ws) => P17.getPromptMemories('offline', charId, slot?.id, wsRef);
+
+    // 锁定 storyState + 修掉积木8往尾部追加 ledger 挡住积木16剥离 dyn + 修复 impersonate 误清 pendingPromiseBrief
+    AIRP.offline._buildApiPayload = function(charId, slot, histSlice, opts = {}) {
+      P17.ensureMigrated(AIRP.ws);
+      const ch = AIRP.ws?.characters?.find(c => c.id === charId);
+      const owner = P17.resolveOfflineOwner(charId, slot, AIRP.ws);
+      const storyState = P17.getStoryState(owner, charId, AIRP.ws) || _emptyStory('slot');
+      const isImp = opts?.mode === 'impersonate';
+      const savedBrief = storyState.pendingPromiseBrief || '';
+      if (isImp) storyState.pendingPromiseBrief = '';
+
+      let res;
+      _suppressLedgerAppend = true;
+      try {
+        res = withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState, owner, channel: 'offline', slotId: slot?.id || '' }, () =>
+          _rawOffBuild(charId, slot, histSlice, opts)
+        );
+      } finally {
+        _suppressLedgerAppend = false;
+        if (isImp) storyState.pendingPromiseBrief = savedBrief;
+      }
+
+      if (ch && res?.messages?.length) {
+        if (!isImp && savedBrief) storyState.pendingPromiseBrief = '';
+        let ldgBlk = '';
+        const prevL = ch.ledger, prevB = ch._pendingPromiseBrief;
+        ch.ledger = storyState.ledger; ch._pendingPromiseBrief = isImp ? '' : savedBrief;
+        try { ldgBlk = _rawLdgBuildBlk ? _rawLdgBuildBlk(ch, AIRP.ws) : ''; }
+        finally {
+          ch.ledger = prevL;
+          if (prevB === undefined) delete ch._pendingPromiseBrief; else ch._pendingPromiseBrief = prevB;
+        }
+        if (ldgBlk && res.messages[0]?.role === 'system') {
+          const top = res.messages[0].content || '', memIdx = top.indexOf('[过往记忆');
+          res.messages[0].content = memIdx >= 0 ? (top.slice(0, memIdx) + ldgBlk + '\n\n---\n\n' + top.slice(memIdx)) : (top + '\n\n---\n\n' + ldgBlk);
+        }
+        _msgOwnerCtxMap.set(res.messages, { uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, charId, channel: 'offline', slotId: slot?.id || '', branchId: owner.branchId || '', owner, storyState, mode: opts?.mode || 'normal' });
+      }
+      return res;
+    };
+
+    AIRP.offline.batchSaveMem = function() {
+      const before = (AIRP.ws.memories || []).length, sl = this.getSlot(this.charId);
+      _rawOffBatchSaveMem();
+      const owner = P17.resolveOfflineOwner(this.charId, sl);
+      for (let i = before; i < (AIRP.ws.memories || []).length; i++) P17.stampMemory(AIRP.ws.memories[i], owner, 'offline', sl.name);
+      AIRP.save();
+    };
+    AIRP.offline.saveMsgToMem = function(idx) {
+      const before = (AIRP.ws.memories || []).length, sl = this.getSlot(this.charId);
+      _rawOffSaveMsgToMem(idx);
+      const owner = P17.resolveOfflineOwner(this.charId, sl);
+      for (let i = before; i < (AIRP.ws.memories || []).length; i++) P17.stampMemory(AIRP.ws.memories[i], owner, 'offline', sl.name);
+      AIRP.save();
+      if (owner.ownerType === 'offline_slot') showToast(`已存入独立档「${sl.name}」记忆`);
+    };
+    AIRP.offline._enterFromOnline = function(charId, onlineBranchId, createNew) {
+      const curSl = this.getSlot(charId);
+      if (!createNew && curSl?.linkMode === 'standalone') {
+        AIRP.ui.openModal(`
+          <div style="margin-bottom:10px;"><b style="color:#ffd28c;">🔒 当前线下档是「纯独立档」</b><div class="g-sub" style="margin-top:4px;">为防止误污染，不能直接把「${escapeHtml(curSl.name)}」强行绑到线上。建议新建一个联动档来承接本次见面。</div></div>
+          <div style="display:flex;flex-direction:column;gap:8px;"><button class="btn" onclick="AIRP.offline._enterFromOnline('${charId}','${onlineBranchId}',true)">开启全新联动线下档</button><button class="btn ghost" onclick="AIRP.ui.closeModal()">取消</button></div>`);
+        return;
+      }
+      return _rawOffEnterFromOn(charId, onlineBranchId, createNew);
+    };
+    AIRP.offline.returnToOnline = function() {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null;
+      if (sl?.linkMode === 'standalone') {
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><b>回到线上聊天</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+          <div class="glass-card"><div class="g-row col"><div class="g-sub">「${escapeHtml(sl.name)}」是 <b>🔒 纯独立档</b>，返回线上不会同步记忆或插入衔接条。</div></div></div>
+          <button class="btn" onclick="AIRP.ui.closeModal();openApp('chat',true);AIRP.chat.openRoom('${cid}')">仅跳转回线上</button>`);
+        return;
+      }
+      return _rawOffRetToOn();
+    };
+    AIRP.offline._confirmReturnOnline = function(cid, sid, onlineBid) {
+      if (P17.findSlot(cid, sid)?.linkMode === 'standalone') { AIRP.ui.closeModal(); openApp('chat', true); AIRP.chat.openRoom(cid); return; }
+      return _rawOffConfirmRet(cid, sid, onlineBid);
+    };
+    AIRP.offline.updCog = function(k, v) {
+      if (!this.charId) return;
+      const st = P17.getStoryState(P17.resolveOfflineOwner(this.charId, this.getSlot(this.charId)), this.charId);
+      if (st) { st.cognition[k] = v; AIRP.save(); }
+    };
+    AIRP.offline.openSettings = function() {
+      const cid = this.charId; if (!cid) return _rawOffOpenSettings();
+      P17.ensureMigrated(AIRP.ws);
+      const ch = AIRP.ws.characters.find(c => c.id === cid), sl = this.getSlot(cid);
+      const owner = P17.resolveOfflineOwner(cid, sl), st = P17.getStoryState(owner, cid);
+      withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner, channel: 'offline', slotId: sl.id }, () => _rawOffOpenSettings());
+
+      const view = document.getElementById('offSettingsView'); if (!view) return;
+      const cogTitle = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('信息差与关系认知'));
+      if (cogTitle) {
+        const sp = cogTitle.querySelector('span:first-child');
+        if (sp) sp.textContent = `信息差与关系认知 · ${P17.getOwnerLabel(owner, cid)}`;
+        if (!cogTitle.querySelector('.p17-cp-cog')) {
+          cogTitle.insertAdjacentHTML('beforeend', `<button class="sync-global-btn p17-cp-cog" onclick="AIRP.p17ui.openCopyStateModal('${cid}',${JSON.stringify(owner).replace(/"/g,'&quot;')},'cog','offline')">从他档复制</button>`);
+        }
+      }
+      const linkSel = [...view.querySelectorAll('select')].find(s => (s.getAttribute('onchange') || '').includes('linkedOnlineBranchId'));
+      if (linkSel) {
+        linkSel.setAttribute('onchange', `AIRP.p17.onQuickLinkSelect('${cid}','${sl.id}',this.value)`);
+        linkSel.value = sl.linkMode === 'standalone' ? '__none__' : sl.linkedOnlineBranchId;
+        if (sl.linkMode === 'standalone') {
+          const card = linkSel.closest('.glass-card');
+          if (card) {
+            const note = document.createElement('div'); note.className = 'g-row';
+            note.innerHTML = `<div><div class="g-label" style="font-size:12.5px;">允许独立档读取「全局通用」记忆</div><div class="g-sub">默认关闭；仅跨角色共用世界观时才需开启</div></div><label class="switch"><input type="checkbox" ${sl.allowGlobalMem?'checked':''} onchange="AIRP.p17.findSlot('${cid}','${sl.id}').allowGlobalMem=this.checked;AIRP.save()"><span class="slider"></span></label>`;
+            card.appendChild(note);
+            [...card.querySelectorAll('.g-row')].forEach(r => {
+              if (r.textContent.includes('互通记忆') || r.textContent.includes('按档隔离') || r.textContent.includes('近期聊天')) { r.style.opacity = '.42'; r.style.pointerEvents = 'none'; }
+            });
+          }
+        }
+      }
+      const twBox = view.querySelector('#v2TweaksBox_offline');
+      if (twBox && !view.querySelector('#p17TwBar_offline')) {
+        const bar = AIRP.p17ui.buildTweakModeBar('offline', cid), secTitle = twBox.previousElementSibling;
+        if (bar && secTitle) secTitle.parentElement.insertBefore(bar, secTitle);
+      }
+      _replaceSettingsRow(view, '重命名本档', () => AIRP.p17ui.openRenameSlot(cid, sl.id));
+      _replaceSettingsRow(view, '删除当前档', () => AIRP.p17ui.openDeleteSlot(cid, sl.id));
+      _replaceSettingsRow(view, '清空本档消息', () => AIRP.p17ui.openClearSlotMsgs(cid, sl.id));
+    };
+  }
+
+  // ==================== 5. 挂接：线上分支与设置页 ====================
+  if (AIRP.chat) {
+    AIRP.chat.ensureBranches = function(charId, wsRef = AIRP.ws) {
+      const o = _rawEnsureBranches(charId, wsRef);
+      if (!_inMigrating) P17.ensureMigrated(wsRef);
+      return o;
+    };
+    AIRP.chat.forkBranch = function() {
+      const cid = AIRP.runtime?.activeChatCharId, src = cid ? this.getBranch(cid) : null;
+      const before = new Set(cid ? this.ensureBranches(cid).branches.map(b => b.id) : []);
+      _rawForkBranch();
+      const nb = cid ? this.ensureBranches(cid).branches.find(b => !before.has(b.id)) : null;
+      if (nb && src) { nb.storyState = src.storyState ? _clone(src.storyState) : _emptyStory('shared'); nb.metaNote = _emptyMeta(); AIRP.save(); }
+    };
+    AIRP.chat.newBlankBranch = function() {
+      const cid = AIRP.runtime?.activeChatCharId, before = new Set(cid ? this.ensureBranches(cid).branches.map(b => b.id) : []);
+      _rawNewBlankBranch();
+      const nb = cid ? this.ensureBranches(cid).branches.find(b => !before.has(b.id)) : null;
+      if (nb) { nb.storyState = _emptyStory('shared'); nb.metaNote = _emptyMeta(); AIRP.save(); }
+    };
+    AIRP.chat.switchBranch = function(bid) {
+      _rawSwitchBranch(bid); this.renderDockFlags?.();
+      const cid = AIRP.runtime?.activeChatCharId;
+      if (cid) showToast(`已切至线上「${this.getBranch(cid)?.name || '分支'}」`);
+    };
+    AIRP.chat.updCog = function(k, v) {
+      const cid = AIRP.runtime?.activeChatCharId; if (!cid) return;
+      const st = P17.getStoryState(P17.resolveOnlineOwner(cid, this.getBranch(cid)), cid);
+      if (st) { st.cognition[k] = v; AIRP.save(); }
+    };
+    AIRP.chat.buildCogBlock = function(char, wsRef) {
+      const cid = char?.id, br = cid ? this.getBranch(cid, wsRef) : null;
+      const owner = cid && br ? P17.resolveOnlineOwner(cid, br, wsRef) : null;
+      const st = owner ? P17.getStoryState(owner, cid, wsRef) : null;
+      if (!st) return _rawChatBuildCog(char, wsRef);
+      const onlineCtx = { uid: AIRP.meta.activeUserId, ws: wsRef || AIRP.ws, char, charId: cid, channel: 'online', branchId: br.id, slotId: '', owner, storyState: st };
+      const resStr = withScopedCharState(onlineCtx, () => _rawChatBuildCog(char, wsRef));
+      const mTok = typeof resStr === 'string' && resStr.match(/@@V16_CTX:(v16_\d+)@@/);
+      if (mTok) _onlineCtxByV16Tok.set(mTok[1], onlineCtx);
+      return resStr;
+    };
+    AIRP.chat.applyCogUpdate = function(char, rawText) {
+      const locked = _shiftApplyCtx(char?.id);
+      if (locked) {
+        if (!P17.ownerExists(locked.owner, locked.ws)) { logSystem?.('info', `[${char?.name}] 存档已删除，跳过过期的认知/档案更新`); return; }
+        return withScopedCharState(locked, () => _rawChatApplyCog(char, rawText));
+      }
+      const actOwner = P17.getActiveRoomOwner(char?.id), st = actOwner ? P17.getStoryState(actOwner, char?.id) : null;
+      if (st) return withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char, storyState: st, owner: actOwner }, () => _rawChatApplyCog(char, rawText));
+      return _rawChatApplyCog(char, rawText);
+    };
+    AIRP.chat.openSettings = function() {
+      const cid = AIRP.runtime?.activeChatCharId; if (!cid) return _rawChatOpenSettings();
+      P17.ensureMigrated(AIRP.ws);
+      const ch = AIRP.ws.characters.find(c => c.id === cid), br = this.getBranch(cid);
+      const owner = P17.resolveOnlineOwner(cid, br), st = P17.getStoryState(owner, cid);
+      withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner, channel: 'online', branchId: br.id }, () => _rawChatOpenSettings());
+      const view = document.getElementById('chatSettingsView'); if (!view) return;
+      const cogTitle = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('信息差与关系认知'));
+      if (cogTitle) {
+        const sp = cogTitle.querySelector('span:first-child');
+        if (sp) sp.textContent = `信息差与关系认知 · ${P17.getOwnerLabel(owner, cid)}`;
+        if (!cogTitle.querySelector('.p17-cp-cog')) {
+          cogTitle.insertAdjacentHTML('beforeend', `<button class="sync-global-btn p17-cp-cog" onclick="AIRP.p17ui.openCopyStateModal('${cid}',${JSON.stringify(owner).replace(/"/g,'&quot;')},'cog','chat')">从他档复制</button>`);
+        }
+      }
+      const twBox = view.querySelector('#v2TweaksBox_chat');
+      if (twBox && !view.querySelector('#p17TwBar_chat')) {
+        const bar = AIRP.p17ui.buildTweakModeBar('chat', cid), secTitle = twBox.previousElementSibling;
+        if (bar && secTitle) secTitle.parentElement.insertBefore(bar, secTitle);
+      }
+      _replaceSettingsRow(view, '重命名当前分支', () => AIRP.p17ui.openRenameBranch(cid, br.id));
+      _replaceSettingsRow(view, '删除当前分支', () => AIRP.p17ui.openDeleteBranch(cid, br.id));
+      _replaceSettingsRow(view, '清空当前分支消息', () => AIRP.p17ui.openClearBranchMsgs(cid, br.id));
+    };
+  }
+
+  // ==================== 6. 挂接：API Stream 锁作用域 & 线上严格过滤 [过往记忆] ====================
+  if (AIRP.api?.stream) {
+    AIRP.api.stream = async function(api, messages, opts = {}, onChunk = () => {}) {
+      let lockedCtx = Array.isArray(messages) ? _msgOwnerCtxMap.get(messages) : null, reqMsgs = messages;
+      if (!lockedCtx && Array.isArray(messages)) {
+        let tok = '';
+        for (const m of messages) {
+          if (m?.role === 'system' && typeof m.content === 'string') {
+            const mt = m.content.match(/@@V16_CTX:(v16_\d+)@@/);
+            if (mt) { tok = mt[1]; break; }
+          }
+        }
+        if (tok && _onlineCtxByV16Tok.has(tok)) { lockedCtx = _onlineCtxByV16Tok.get(tok); _onlineCtxByV16Tok.delete(tok); }
+        if (lockedCtx?.channel === 'online' && lockedCtx.ws?.chatConfig?.injectMemory) {
+          const timelineTxt = _fmtStoryTimeline(P17.getPromptMemories('online', lockedCtx.charId, lockedCtx.branchId, lockedCtx.ws));
+          let replacedOnce = false; reqMsgs = [];
+          for (const m of messages) {
+            if (m?.role === 'system' && typeof m.content === 'string' && m.content.includes('[过往记忆')) {
+              const outSegs = [];
+              for (const seg of m.content.split('\n\n---\n\n')) {
+                if (/^\s*\[过往记忆(?:\]|（)/.test(seg)) {
+                  const carryTok = seg.match(/\n?@@V16_CTX:v16_\d+@@/)?.[0] || '';
+                  if (!replacedOnce && timelineTxt) { outSegs.push(timelineTxt + carryTok); replacedOnce = true; }
+                  else if (carryTok) outSegs.push(carryTok.trim());
+                } else outSegs.push(seg);
+              }
+              const joined = outSegs.filter(Boolean).join('\n\n---\n\n');
+              if (joined.trim()) reqMsgs.push({ ...m, content: joined });
+            } else reqMsgs.push(m);
+          }
+        }
+      }
+      const meta = await _rawApiStream(api, reqMsgs, opts, onChunk);
+      if (lockedCtx && lockedCtx.mode !== 'impersonate') _pushApplyCtx(lockedCtx.charId, lockedCtx);
+      return meta;
+    };
+  }
+
+  // ==================== 7. 挂接：档案匣 AIRP.ledger（已修复 memory 分页撞车 & enqueueModal 脱域 & 徽标） ====================
+  if (AIRP.ledger) {
+    const _runLdgScoped = (cid, fn, hostCtx = 'modal') => {
+      const ch = AIRP.ws?.characters?.find(c => c.id === cid);
+      const owner = hostCtx === 'memory' ? AIRP.ledger._memOwner : AIRP.ledger._viewingOwner;
+      const st = owner && ch ? P17.getStoryState(owner, cid) : null;
+      return st ? withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner }, fn) : fn();
+    };
+    AIRP.ledger.ensure = char => _scopedCtx?.storyState?.ledger ? _scopedCtx.storyState.ledger : _rawLdgEnsure(char);
+    AIRP.ledger.refreshEntryBadges = function() {
+      const cid = (AIRP.offline?.subView === 'settings' && document.getElementById('app-offline')?.classList.contains('active'))
+        ? AIRP.offline.charId : (document.getElementById('app-chat')?.classList.contains('active') ? AIRP.runtime?.activeChatCharId : null);
+      const ch = cid ? AIRP.ws?.characters?.find(c => c.id === cid) : null;
+      const owner = cid ? P17.getActiveRoomOwner(cid) : null, st = owner && ch ? P17.getStoryState(owner, cid) : null;
+      if (st) return withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner }, () => _rawLdgRefreshBadges());
+      return _rawLdgRefreshBadges();
+    };
+    AIRP.ledger.buildPromptBlock = (char, wsRef) => _suppressLedgerAppend ? '' : _rawLdgBuildBlk(char, wsRef);
+    AIRP.ledger.openModal = function(charId, tab = null, ownerOverride = undefined) {
+      this._viewingOwner = ownerOverride !== undefined ? ownerOverride : P17.getActiveRoomOwner(charId || AIRP.ws?.characters?.[0]?.id);
+      return _rawLdgOpenModal(charId, tab);
+    };
+    AIRP.ledger.renderIntoModal = function() {
+      const cid = this.viewingCharId, owner = this._viewingOwner;
+      _runLdgScoped(cid, () => _rawLdgRenderModal(), 'modal');
+      const sub = document.querySelector('#commonModal .g-sub');
+      if (sub && sub.textContent.includes('线上线下互通')) sub.textContent = P17.getOwnerLabel(owner, cid);
+      const closeBtn = document.querySelector('#commonModal .icon-pill-btn');
+      if (cid && owner && closeBtn && !document.getElementById('p17LdgCpBtn')) {
+        const b = document.createElement('button'); b.id = 'p17LdgCpBtn'; b.className = 'icon-pill-btn'; b.textContent = '从他档复制';
+        b.style.cssText = 'font-size:11px;padding:0 9px;margin-right:4px;';
+        b.onclick = () => AIRP.p17ui.openCopyStateModal(cid, owner, 'ldg', 'ledger_modal');
+        closeBtn.parentElement.insertBefore(b, closeBtn);
+      }
+    };
+    AIRP.ledger.buildPanelHTML = (ch, hostCtx = 'modal') => _runLdgScoped(ch?.id, () => _rawLdgBuildPanel(ch, hostCtx), hostCtx);
+    AIRP.ledger.editEntry = (cid, type, idx, hostCtx) => _runLdgScoped(cid, () => _rawLdgEditEntry(cid, type, idx, hostCtx), hostCtx);
+    AIRP.ledger._savePromise = (cid, idx, hostCtx) => _runLdgScoped(cid, () => _rawLdgSavePromise(cid, idx, hostCtx), hostCtx);
+    AIRP.ledger.toggleEntry = (cid, type, idx, val, hostCtx) => _runLdgScoped(cid, () => _rawLdgToggle(cid, type, idx, val, hostCtx), hostCtx);
+    AIRP.ledger.delEntry = (cid, type, idx, hostCtx) => _runLdgScoped(cid, () => _rawLdgDel(cid, type, idx, hostCtx), hostCtx);
+
+    AIRP.ledger.checkDuePromises = function(charId) {
+      const owner = P17.getActiveRoomOwner(charId), ch = AIRP.ws?.characters?.find(c => c.id === charId);
+      const st = owner && ch ? P17.getStoryState(owner, charId) : null; if (!st) return;
+      this._dueOwner = owner;
+      const ctx = { uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner };
+      const origEnq = AIRP.ui.enqueueModal;
+      if (typeof origEnq === 'function') {
+        AIRP.ui.enqueueModal = cb => origEnq.call(AIRP.ui, () => {
+          if (!P17.ownerExists(owner, ctx.ws)) return;
+          const liveSt = P17.getStoryState(owner, charId, ctx.ws);
+          if (liveSt) return withScopedCharState({ ...ctx, storyState: liveSt }, cb);
+        });
+      }
+      try { return withScopedCharState(ctx, () => _rawLdgCheckDue(charId)); }
+      finally { AIRP.ui.enqueueModal = origEnq; }
+    };
+    AIRP.ledger._confirmDue = function() {
+      const owner = this._dueOwner, cid = this._dueCtx?.charId, ch = AIRP.ws?.characters?.find(c => c.id === cid);
+      const st = owner && ch ? P17.getStoryState(owner, cid) : null;
+      return st ? withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner }, () => _rawLdgConfirmDue()) : _rawLdgConfirmDue();
+    };
+    AIRP.ledger.showCogDiffModal = function(char, beforeSnap, diffs) {
+      const owner = _scopedCtx?.owner || P17.getActiveRoomOwner(char?.id);
+      _rawLdgShowDiff(char, beforeSnap, diffs);
+      if (this._cogUndo) this._cogUndo.p17Owner = owner;
+    };
+    AIRP.ledger.undoCogDiff = function() {
+      const u = this._cogUndo, st = u?.p17Owner && AIRP.ws?.characters?.find(c => c.id === u.charId) ? P17.getStoryState(u.p17Owner, u.charId) : null;
+      if (st) { st.cognition = _clone(u.before); AIRP.save(); AIRP.ui.closeModal(); return showToast('已撤销本次认知修改'); }
+      return _rawLdgUndoDiff();
+    };
+    AIRP.ledger.openQuickCogEdit = function(charId) {
+      this._quickCogOwner = this._cogUndo?.p17Owner || P17.getActiveRoomOwner(charId);
+      const ch = AIRP.ws?.characters?.find(c => c.id === charId), st = this._quickCogOwner && ch ? P17.getStoryState(this._quickCogOwner, charId) : null;
+      return st ? withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char: ch, storyState: st, owner: this._quickCogOwner }, () => _rawLdgOpenQuickCog(charId)) : _rawLdgOpenQuickCog(charId);
+    };
+    AIRP.ledger._updQuickCog = function(k, v) {
+      const st = this._quickCogOwner && window._p10CogCharId ? P17.getStoryState(this._quickCogOwner, window._p10CogCharId) : null;
+      if (st) { st.cognition[k] = v; AIRP.save(); return; }
+      return _rawLdgUpdQuickCog(k, v);
+    };
+  }
+
+  // ==================== 8. 挂接：设定微调三档 ====================
+  if (AIRP.tweaks) {
+    AIRP.tweaks._getList = function(ctx) {
+      if (ctx === 'char') return this.draft;
+      const cid = ctx === 'offline' ? AIRP.offline?.charId : AIRP.runtime?.activeChatCharId;
+      const ch = AIRP.ws?.characters?.find(c => c.id === cid); if (!ch) return [];
+      if (!Array.isArray(ch.tweaks)) ch.tweaks = [];
+      const owner = ctx === 'offline' ? P17.resolveOfflineOwner(cid, AIRP.offline.getSlot(cid)) : P17.resolveOnlineOwner(cid, AIRP.chat.getBranch(cid));
+      const st = P17.getStoryState(owner, cid);
+      if (!st) return ch.tweaks;
+      return st.tweakMode === 'slot' ? st.tweaksLocal : (st.tweakMode === 'overlay' ? st.tweaksOverlay : ch.tweaks);
+    };
+    AIRP.tweaks._saveIfLive = function(ctx) { if (ctx === 'chat' || ctx === 'offline') AIRP.save(); else _rawTwSave?.(ctx); };
+    AIRP.tweaks.buildPromptBlock = function(char, wsRef) {
+      const st = _scopedCtx?.storyState; if (!st || !char) return _rawTwBuild(char, wsRef);
+      const items = st.tweakMode === 'slot' ? (st.tweaksLocal || []) : (st.tweakMode === 'overlay' ? [...(char.tweaks || []), ...(st.tweaksOverlay || [])] : (char.tweaks || []));
+      return _rawTwBuild({ ...char, tweaks: items }, wsRef);
+    };
+  }
+
+  // ==================== 9. 挂接：总结写入 / 手写工坊 / 记忆 App / 切空间 ====================
+  if (AIRP.summaryEngine && _rawSumSaveParsed) {
+    AIRP.summaryEngine._saveParsedSummary = function(char, rawText, meta) {
+      if (!char) return;
+      let owner = null;
+      if (meta?.channel === 'offline' && meta.offlineSlotId) {
+        const sl = P17.findSlot(char.id, meta.offlineSlotId); if (!sl) return;
+        owner = P17.resolveOfflineOwner(char.id, sl);
+      } else if (meta?.onlineBranchId) {
+        if (!P17.findBranch(char.id, meta.onlineBranchId)) return;
+        owner = { ownerType: 'branch', charId: char.id, branchId: meta.onlineBranchId, slotId: '' };
+      }
+      const st = owner ? P17.getStoryState(owner, char.id) : null, before = (AIRP.ws.memories || []).length;
+      if (st) withScopedCharState({ uid: AIRP.meta.activeUserId, ws: AIRP.ws, char, storyState: st, owner }, () => _rawSumSaveParsed(char, rawText, meta));
+      else _rawSumSaveParsed(char, rawText, meta);
+      for (let i = before; i < (AIRP.ws.memories || []).length; i++) if (owner) P17.stampMemory(AIRP.ws.memories[i], owner, meta.channel || 'online', meta.slotName || '');
+      AIRP.save();
+    };
+  }
+  if (AIRP.manualSum) {
+    AIRP.manualSum.openManualBig = charId => AIRP.p17ui.openSafeBigSummaryModal(charId);
+    AIRP.manualSum.saveComposer = function() {
+      const d = this.draft, before = (AIRP.ws.memories || []).length;
+      _rawManualSave(); if (!d) return;
+      for (let i = before; i < (AIRP.ws.memories || []).length; i++) {
+        const m = AIRP.ws.memories[i];
+        if (d.charId === 'global') P17.stampMemory(m, { ownerType: 'global' }, 'manual', '');
+        else if (d.channel === 'offline' && d.slotId) {
+          const sl = P17.findSlot(d.charId, d.slotId);
+          if (sl) P17.stampMemory(m, P17.resolveOfflineOwner(d.charId, sl), 'offline', sl.name);
+        } else if (d.slotId && P17.findBranch(d.charId, d.slotId)) {
+          P17.stampMemory(m, { ownerType: 'branch', branchId: d.slotId, slotId: '' }, d.channel || 'online', '');
+        }
+      }
+      AIRP.save();
+    };
+    AIRP.manualSum._execMulti = function(mode) {
+      const b = this._msBatch, before = (AIRP.ws.memories || []).length;
+      _rawManualMulti(mode);
+      if (mode === 'raw' && b) {
+        for (let i = before; i < (AIRP.ws.memories || []).length; i++) {
+          if (b.channel === 'offline' && b.slotId) {
+            const sl = P17.findSlot(b.charId, b.slotId);
+            if (sl) P17.stampMemory(AIRP.ws.memories[i], P17.resolveOfflineOwner(b.charId, sl), 'offline', sl.name);
+          } else if (b.slotId) P17.stampMemory(AIRP.ws.memories[i], { ownerType: 'branch', branchId: b.slotId, slotId: '' }, 'online', '');
+        }
+        AIRP.save();
+      }
+    };
+    // 已修复：干净重算归属（含换角色/清空下拉框）+ 刷新角标
+    AIRP.manualSum.saveEditMeta = function(memId) {
+      const m = AIRP.ws.memories.find(x => x.id === memId), prevChar = m?.charId;
+      _rawManualEditSave(memId); if (!m) return;
+      if (m.charId === 'global') {
+        P17.stampMemory(m, { ownerType: 'global' }, m.channel || 'manual', '');
+      } else if (m.offlineSlotId && P17.findSlot(m.charId, m.offlineSlotId)) {
+        const sl = P17.findSlot(m.charId, m.offlineSlotId);
+        P17.stampMemory(m, P17.resolveOfflineOwner(m.charId, sl), m.channel || 'offline', sl.name);
+      } else if (m.onlineBranchId && P17.findBranch(m.charId, m.onlineBranchId)) {
+        P17.stampMemory(m, { ownerType: 'branch', branchId: m.onlineBranchId, slotId: '' }, m.channel || 'online', '');
+      } else if (prevChar !== m.charId || (!m.offlineSlotId && !m.onlineBranchId)) {
+        const fbBid = AIRP.ws.chatBranches?.[m.charId]?.branches?.[0]?.id || '';
+        m.ownerType = 'branch'; m.branchId = fbBid; m.onlineBranchId = fbBid; m.slotId = ''; m.offlineSlotId = '';
+      } else if (m.offlineSlotId) {
+        m.ownerType = 'offline_slot'; m.slotId = m.offlineSlotId; m.branchId = ''; m.onlineBranchId = '';
+      } else {
+        m.ownerType = 'branch'; m.branchId = m.onlineBranchId; m.slotId = '';
+      }
+      AIRP.save();
+      if (document.getElementById('app-memory')?.classList.contains('active')) AIRP.memory.render();
+    };
+  }
+
+  if (AIRP.memory?.render && _rawMemRender) {
+    AIRP.memory.render = function() {
+      P17.ensureMigrated(AIRP.ws);
+      const tab = this.tab || 'list';
+      if (tab === 'ledger' && AIRP.ledger) {
+        const chars = AIRP.ws?.characters || [];
+        const cid = (this.charFilter !== 'all' && chars.find(c => c.id === this.charFilter)) ? this.charFilter : (AIRP.ledger.viewingCharId && chars.find(c => c.id === AIRP.ledger.viewingCharId) ? AIRP.ledger.viewingCharId : chars[0]?.id);
+        if (cid) {
+          const choices = _listOwnerChoices(cid, true);
+          if (!choices.some(c => c.key === this.p17LedgerSel)) this.p17LedgerSel = choices[1]?.key || 'tpl';
+          AIRP.ledger._memOwner = choices.find(c => c.key === this.p17LedgerSel)?.owner || null;
+        }
+      }
+      _rawMemRender();
+      const box = document.getElementById('memoryContent'); if (!box) return;
+      if (tab === 'ledger') {
+        const cid = AIRP.ledger?.viewingCharId || AIRP.ws?.characters?.[0]?.id, firstCard = box.querySelector('.glass-card');
+        if (firstCard && cid && !box.querySelector('#p17LdgOwnerRow')) {
+          const choices = _listOwnerChoices(cid, true), row = document.createElement('div');
+          row.id = 'p17LdgOwnerRow'; row.className = 'g-row';
+          row.innerHTML = `<span class="g-label">查看哪条线</span><select class="g-select" style="width:auto;max-width:190px;" onchange="AIRP.memory.p17LedgerSel=this.value;AIRP.memory.render()">${choices.map(o=>`<option value="${o.key}" ${o.key===this.p17LedgerSel?'selected':''}>${escapeHtml(o.label)}</option>`).join('')}</select>`;
+          firstCard.appendChild(row);
+          if (AIRP.ledger._memOwner) {
+            const btnRow = box.querySelector('.btn-row');
+            if (btnRow && !btnRow.querySelector('#p17LdgTabCp')) {
+              const cb = document.createElement('button'); cb.id = 'p17LdgTabCp'; cb.className = 'btn ghost sm'; cb.textContent = '从他档复制';
+              cb.onclick = () => AIRP.p17ui.openCopyStateModal(cid, AIRP.ledger._memOwner, 'ldg', 'memory');
+              btnRow.appendChild(cb);
+            }
+          }
+        }
+        return;
+      }
+      if (tab !== 'list') return;
+      const roleSel = box.querySelector('.glass-card select');
+      if (roleSel && !roleSel.dataset.p17Bound) {
+        roleSel.dataset.p17Bound = '1';
+        roleSel.onchange = function() { AIRP.memory.charFilter = this.value; AIRP.memory.scopeTargetId = ''; AIRP.memory.render(); };
+      }
+      const memMap = new Map((AIRP.ws.memories || []).map(m => [m.id, m]));
+      const orphans = (AIRP.ws.memories || []).filter(m => P17.isMemOrphan(m));
+      const scope = this.scopeFilter || 'all', targetId = this.scopeTargetId || '', kw = (this.p17Search || '').trim().toLowerCase();
+      const anchor = box.querySelector('#p11ManualBar') || box.querySelector('.glass-card');
+      if (anchor && !box.querySelector('#p17MemFilterWrap')) {
+        const exactChoices = this.charFilter !== 'all' ? _listOwnerChoices(this.charFilter, false) : [];
+        const wrap = document.createElement('div'); wrap.id = 'p17MemFilterWrap';
+        wrap.innerHTML = `
+          ${orphans.length ? `<div class="p17-orphan-bar">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <b style="font-size:12px;color:#ffb4b0;">⚠️ 检测到 ${orphans.length} 条已删档残留记忆</b>
+              <div style="display:flex;gap:5px;"><button class="ai-photo-btn" onclick="AIRP.memory.showArchived=true;AIRP.p17ui.setMemScope('orphan')">查看</button><button class="ai-photo-btn" style="color:#ff6961;" onclick="AIRP.p17ui.confirmCleanOrphans()">一键清理</button></div>
+            </div>
+            <div class="g-sub" style="font-size:10.5px;color:#ffd0cb;">它们不会注入任何现存存档，可点「查看」逐条认领或直接清理。</div>
+          </div>` : ''}
+          <div class="p17-pill-bar">
+            <span class="p17-pill ${scope==='all'?'active':''}" onclick="AIRP.p17ui.setMemScope('all')">全部</span>
+            <span class="p17-pill ${scope==='branch'?'active':''}" onclick="AIRP.p17ui.setMemScope('branch')">🔗 线上分支</span>
+            <span class="p17-pill ${scope==='solo'?'active':''}" onclick="AIRP.p17ui.setMemScope('solo')">🔒 独立档</span>
+            <span class="p17-pill ${scope==='global'?'active':''}" onclick="AIRP.p17ui.setMemScope('global')">🌐 全局</span>
+            ${orphans.length ? `<span class="p17-pill warn ${scope==='orphan'?'active':''}" onclick="AIRP.p17ui.setMemScope('orphan')">⚠️ 残留(${orphans.length})</span>` : ''}
+          </div>
+          ${exactChoices.length ? `<select class="g-select" style="margin-bottom:6px;font-size:12px;" onchange="AIRP.p17ui.setMemTarget(this.value)"><option value="">— 筛选全部存档/分支 —</option>${exactChoices.map(o => `<option value="${o.key}" ${targetId===o.key?'selected':''}>${escapeHtml(o.label)}</option>`).join('')}</select>` : ''}
+          <input class="p17-search-inp" id="p17MemKw" value="${escapeHtml(this.p17Search || '')}" placeholder="搜索记忆关键词（回车或失焦筛选）…" onchange="AIRP.memory.p17Search=this.value;AIRP.memory.render()">`;
+        anchor.insertAdjacentElement('afterend', wrap);
+      }
+      if (this.charFilter !== 'all' && targetId) {
+        const manBtn = box.querySelector('#p11ManualBar button');
+        if (manBtn && manBtn.textContent.includes('手动写总结')) {
+          manBtn.onclick = () => AIRP.manualSum.openComposer({ charId: this.charFilter, channel: targetId.startsWith('sl:') ? 'offline' : 'online', slotId: targetId.slice(3), showRef: true });
+        }
+      }
+      let visActive = 0, visArch = 0;
+      box.querySelectorAll('.mem-card').forEach(card => {
+        const mid = (card.querySelector('[onclick*="AIRP.memory.del("]')?.getAttribute('onclick') || '').match(/del\('([^']+)'\)/)?.[1];
+        const m = mid ? memMap.get(mid) : null; if (!m) return;
+        const match = _memMatchesScope(m, scope, targetId) && (!kw || `${m.content || ''} ${m.storyTime || ''} ${m.slotName || ''}`.toLowerCase().includes(kw));
+        card.style.display = match ? '' : 'none';
+        if (match) { if (m.merged) visArch++; else visActive++; }
+        const left = card.querySelector('.g-row > div:first-child');
+        if (left && !left.querySelector('.p17-mbadge')) left.insertAdjacentHTML('beforeend', _renderOwnerBadgeHTML(m));
+        const right = card.querySelector('.g-row > div:last-child');
+        if (right && P17.isMemOrphan(m) && !right.querySelector('.p17-clm-btn')) {
+          const cb = document.createElement('button'); cb.className = 'ai-photo-btn p17-clm-btn'; cb.textContent = '认领';
+          cb.onclick = () => AIRP.p17ui.openClaimMemModal(m.id);
+          right.prepend(cb);
+        }
+      });
+      const secTitle = [...box.querySelectorAll('.section-title span:first-child')].find(s => s.textContent.includes('当前生效时间线'));
+      if (secTitle) secTitle.textContent = `当前生效时间线（当前显示 ${visActive} 条${visArch ? ` · 归档 ${visArch}` : ''}）`;
+      if (visActive === 0 && !box.querySelector('#p17MemEmpty')) {
+        secTitle?.closest('.section-title')?.insertAdjacentHTML('afterend', `<div class="p17-empty-box" id="p17MemEmpty">当前筛选条件下暂无生效记忆${scope==='solo'?'（纯独立档的新总结会显示在这里）':''}</div>`);
+      }
+    };
+  }
+
+  if (AIRP.userApp && _rawUserSwitch) {
+    AIRP.userApp.switchTo = async function(uid) { const r = await _rawUserSwitch(uid); P17.ensureMigrated(AIRP.ws); return r; };
+  }
+  const bootP17 = () => P17.ensureMigrated(AIRP.ws);
+  if (AIRP.ws) bootP17(); else document.addEventListener('airp:ready', bootP17, { once: true });
+  console.log('V2 积木 17【合并修复版】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 17 结束 ==================== -->
 </body>
 </html>
