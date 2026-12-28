@@ -18822,5 +18822,179 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 2.0 积木 17 结束 ==================== -->
+<!-- ==================== 2.0 积木 18【空框也主动建认知与关系 · 贴底增强权重（兼容积木 16/17）】（粘贴在 积木 17 后、</body> 正上方） ==================== -->
+<script id="v2-patch18-cog-init">
+(function initV2Patch18Cog() {
+  const COG_KEYS = ['charKnows', 'charUnknown', 'userKnows', 'userUnknown', 'charRelView', 'userRelView'];
+  const _pendingOnlineNotes = new Map(); // v16 tok -> { noteText, mergeCompat }
+
+  const hasAnyCog = cog => COG_KEYS.some(k => String(cog?.[k] || '').trim());
+
+  const P18 = AIRP.p18Cog = {
+    getCfg(wsRef = AIRP.ws) {
+      if (!wsRef) return { allowEmptyInit: true, bottomBoost: true };
+      if (!wsRef.p18CogCfg || typeof wsRef.p18CogCfg !== 'object') {
+        wsRef.p18CogCfg = { allowEmptyInit: true, bottomBoost: true };
+      }
+      return wsRef.p18CogCfg;
+    },
+
+    buildNoteText(char, cog, wsRef = AIRP.ws) {
+      if (!char) return '';
+      const cfg = this.getCfg(wsRef);
+      const empty = !hasAnyCog(cog);
+
+      if (empty) {
+        if (cfg.allowEmptyInit === false) return '';
+        const rawRule = (wsRef?.prompts?.cognition || AIRP.DEFAULT_PROMPTS?.cognition || '').trim();
+        const rule = rawRule ? AIRP.replaceMacros(rawRule, char) : '';
+        const initBlock = [
+          `【信息差与关系认知初始化（当前 6 项记录为空）】`,
+          `目前本存档的认知与关系栏尚为空白。请结合角色卡、用户人设与当下互动，在整条回复最末尾主动附带 <cog_update> 块，填上当前能明确判断的初始认知与关系（某项暂时无法判断或没有隐藏秘密时直接省略该行；严禁在正文中提及标签）：`,
+          `<cog_update>`,
+          `char_learned: ${char.name}目前明确知道的关于对方或处境的关键事实`,
+          `char_unknown_left: ${char.name}此刻还不知道/被隐瞒的信息（无则省略）`,
+          `user_knows_add: 用户目前已知的关键事实`,
+          `char_rel: ${char.name}眼下以为双方的关系`,
+          `</cog_update>`
+        ].join('\n');
+        return [rule, initBlock].filter(Boolean).join('\n\n');
+      }
+
+      if (cfg.bottomBoost === false) return '';
+      return `【认知与关系动态提醒】若本轮剧情中 ${char.name} 新得知了事实、揭晓了未知秘密、或双方关系认知发生变化，请在整条回复最末尾附带 <cog_update>...</cog_update> 同步更新（可用字段：char_learned / char_unknown_left / user_knows_add / char_rel；无实质变化则不要输出，严禁在正文中提及标签）。`;
+    },
+
+    buildSwitchCardHTML(channel) {
+      const cfg = this.getCfg();
+      return `
+        <div class="glass-card" id="p18CogBar_${channel}" style="margin-top:-4px;">
+          <div class="g-row">
+            <div><div class="g-label" style="font-size:12.5px;">6 框全空也主动建立初始认知</div><div class="g-sub">开启后，新空白独立档/分支也会引导 AI 主动建档</div></div>
+            <label class="switch"><input type="checkbox" ${cfg.allowEmptyInit !== false ? 'checked' : ''} onchange="AIRP.p18Cog.getCfg().allowEmptyInit=this.checked;AIRP.save();showToast(this.checked?'已开启空框主动建档':'已关闭空框主动建档')"><span class="slider"></span></label>
+          </div>
+          <div class="g-row">
+            <div><div class="g-label" style="font-size:12.5px;">认知更新规则贴底增强权重</div><div class="g-sub">放在最新消息末尾（Meta 要求之前），减少 AI 忽略</div></div>
+            <label class="switch"><input type="checkbox" ${cfg.bottomBoost !== false ? 'checked' : ''} onchange="AIRP.p18Cog.getCfg().bottomBoost=this.checked;AIRP.save();showToast(this.checked?'已开启贴底增强':'已关闭贴底增强')"><span class="slider"></span></label>
+          </div>
+        </div>`;
+    }
+  };
+
+  function injectTrailingCogNote(messages, noteText, mergeCompat, tailDirCnt = 0) {
+    if (!noteText || !Array.isArray(messages) || !messages.length) return;
+    if (mergeCompat && messages[0]?.role === 'system' && typeof messages[0].content === 'string') {
+      messages[0].content = messages[0].content
+        ? `${messages[0].content}\n\n---\n\n${noteText}`
+        : noteText;
+      return;
+    }
+    let insertAt = Math.max(0, messages.length - tailDirCnt);
+    for (let i = insertAt - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m?.role !== 'system') break;
+      if (typeof m.content === 'string' && m.content.startsWith('【本轮最高优先级 Meta 导演要求')) {
+        insertAt = i;
+        break;
+      }
+    }
+    messages.splice(insertAt, 0, { role: 'system', content: noteText });
+  }
+
+  function mountSwitchCard(view, channel) {
+    if (!view || view.querySelector(`#p18CogBar_${channel}`)) return;
+    const cogTitle = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('信息差与关系认知'));
+    const cogCard = cogTitle?.nextElementSibling;
+    if (cogCard) cogCard.insertAdjacentHTML('afterend', P18.buildSwitchCardHTML(channel));
+  }
+
+  // ==================== 1. 挂接线下 _buildApiPayload（原地修改 messages，不破坏积木 17 WeakMap 锁） ====================
+  if (AIRP.offline?._buildApiPayload) {
+    const _prevOffBuild = AIRP.offline._buildApiPayload.bind(AIRP.offline);
+    AIRP.offline._buildApiPayload = function(charId, slot, histSlice, opts = {}) {
+      const res = _prevOffBuild(charId, slot, histSlice, opts);
+      if (!res?.messages?.length || opts?.mode === 'impersonate') return res;
+
+      const ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      if (!ch) return res;
+
+      const owner = AIRP.p17?.resolveOfflineOwner?.(charId, slot, ws);
+      const st = owner ? AIRP.p17.getStoryState(owner, charId, ws) : null;
+      const cog = st?.cognition || ch.cognition || {};
+      const noteText = P18.buildNoteText(ch, cog, ws);
+      if (!noteText) return res;
+
+      const mergeCompat = Boolean(AIRP.v16CtxWb?.getCtxCfg?.('offline', charId, ws)?.mergeSystemCompat);
+      const tailDirCnt = (opts?.mode === 'continue' && opts?.continueSeed) ? 2 : 0;
+      injectTrailingCogNote(res.messages, noteText, mergeCompat, tailDirCnt);
+      return res;
+    };
+  }
+
+  // ==================== 2. 挂接线上 buildCogBlock + api.stream（仅匹配带 @@V16_CTX 的线上请求） ====================
+  if (AIRP.chat?.buildCogBlock && AIRP.api?.stream) {
+    const _prevBuildCog = AIRP.chat.buildCogBlock.bind(AIRP.chat);
+    AIRP.chat.buildCogBlock = function(char, wsRef) {
+      const resStr = _prevBuildCog(char, wsRef);
+      if (!char || typeof resStr !== 'string') return resStr;
+      const tok = resStr.match(/@@V16_CTX:(v16_\d+)@@/)?.[1];
+      if (!tok) return resStr;
+
+      const ws = wsRef || AIRP.ws;
+      const br = this.getBranch?.(char.id, ws);
+      const owner = (AIRP.p17 && br) ? AIRP.p17.resolveOnlineOwner(char.id, br, ws) : null;
+      const st = owner ? AIRP.p17.getStoryState(owner, char.id, ws) : null;
+      const cog = st?.cognition || char.cognition || {};
+      const noteText = P18.buildNoteText(char, cog, ws);
+      if (noteText) {
+        _pendingOnlineNotes.set(tok, {
+          noteText,
+          mergeCompat: Boolean(ws?.chatConfig?.mergeSystemCompat)
+        });
+        setTimeout(() => _pendingOnlineNotes.delete(tok), 15000);
+      }
+      return resStr;
+    };
+
+    const _prevStream = AIRP.api.stream.bind(AIRP.api);
+    AIRP.api.stream = async function(api, messages, opts = {}, onChunk = () => {}) {
+      if (Array.isArray(messages)) {
+        let tok = '';
+        for (const m of messages) {
+          if (m?.role === 'system' && typeof m.content === 'string') {
+            const mt = m.content.match(/@@V16_CTX:(v16_\d+)@@/);
+            if (mt) { tok = mt[1]; break; }
+          }
+        }
+        if (tok && _pendingOnlineNotes.has(tok)) {
+          const { noteText, mergeCompat } = _pendingOnlineNotes.get(tok);
+          _pendingOnlineNotes.delete(tok);
+          injectTrailingCogNote(messages, noteText, mergeCompat, 0);
+        }
+      }
+      return await _prevStream(api, messages, opts, onChunk);
+    };
+  }
+
+  // ==================== 3. 在线上与线下设置页的认知卡片下方挂载开关 ====================
+  if (AIRP.chat?.openSettings) {
+    const _prevChatSet = AIRP.chat.openSettings.bind(AIRP.chat);
+    AIRP.chat.openSettings = function() {
+      _prevChatSet();
+      mountSwitchCard(document.getElementById('chatSettingsView'), 'online');
+    };
+  }
+  if (AIRP.offline?.openSettings) {
+    const _prevOffSet = AIRP.offline.openSettings.bind(AIRP.offline);
+    AIRP.offline.openSettings = function() {
+      _prevOffSet();
+      mountSwitchCard(document.getElementById('offSettingsView'), 'offline');
+    };
+  }
+
+  console.log('V2 积木 18【空框主动建认知与关系 · 贴底增强权重】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 18 结束 ==================== -->
 </body>
 </html>
