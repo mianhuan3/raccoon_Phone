@@ -18996,5 +18996,1595 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 2.0 积木 18 结束 ==================== -->
+<!-- ==================== 2.0 积木 19【轻量优化版：线上7/线下5轮快照 · 标签精简 · A/B双清理与回收站 · 流式提速与沙盒释放】（粘贴在 积木 18 后、</body> 正上方） ==================== -->
+<style id="v2-patch19-style">
+  .p19-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+    margin-top:6px;padding:5px 8px;border-radius:10px;font-size:11px;line-height:1.35;
+    background:rgba(100,210,255,.10);border:1px solid rgba(100,210,255,.28);color:#c7edff;
+  }
+  .p19-bar.applied{background:rgba(48,209,88,.10);border-color:rgba(48,209,88,.26);color:#b7f5c8}
+  .p19-bar.ignored{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:rgba(245,245,247,.55)}
+  .p19-txt{flex:1;min-width:110px}
+  .p19-ops{display:inline-flex;gap:4px;align-items:center;flex-shrink:0}
+  .p19-btn{
+    padding:2px 8px;border-radius:7px;font-size:10.5px;font-weight:600;cursor:pointer;
+    background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);color:#f5f5f7;
+    white-space:nowrap;
+  }
+  .p19-btn.primary{background:#fff;color:#000;border-color:#fff}
+  .p19-btn.danger{color:#ff857d;border-color:rgba(255,69,58,.36);background:rgba(255,69,58,.12)}
+  .p19-btn:active{opacity:.75}
+  .p19-diff-sec{font-size:11px;font-weight:600;color:rgba(245,245,247,.65);margin:8px 0 4px}
+  .p19-diff-item{
+    padding:7px 9px;border-radius:9px;margin-bottom:5px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);font-size:12px;
+  }
+  .p19-diff-old{opacity:.55;text-decoration:line-through;font-size:11px;margin-top:2px;word-break:break-word}
+  .p19-diff-new{color:#b7f5c8;margin-top:2px;word-break:break-word}
+  .p19-diff-del{color:#ff9e98;margin-top:2px;word-break:break-word}
+  .p19-stat-line{
+    font-size:11.5px;line-height:1.45;padding:6px 9px;border-radius:9px;
+    background:rgba(100,210,255,.08);border:1px solid rgba(100,210,255,.20);color:#c7edff;
+  }
+  .p19-chip-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:4px}
+  .p19-chip{
+    padding:2px 8px;border-radius:7px;font-size:10.5px;font-weight:600;cursor:pointer;
+    background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);color:#f5f5f7;
+  }
+  .p19-chip:active{background:#fff;color:#000}
+  .p19-chk-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07);
+  }
+  .p19-chk-row:last-child{border-bottom:none}
+  .p19-chk-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1;cursor:pointer}
+  .p19-chk-left input{accent-color:#fff;width:16px;height:16px;flex-shrink:0}
+  .p19-trash-card{
+    padding:8px 10px;border-radius:10px;margin-bottom:6px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);
+  }
+  #app-offline[data-off-theme="paper"] .p19-bar{background:rgba(0,112,180,.09);border-color:rgba(0,112,180,.26);color:#0f4c75}
+  #app-offline[data-off-theme="paper"] .p19-bar.applied{background:rgba(24,140,60,.09);border-color:rgba(24,140,60,.25);color:#145c2a}
+  #app-offline[data-off-theme="paper"] .p19-bar.ignored{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.14);color:rgba(0,0,0,.55)}
+  #app-offline[data-off-theme="paper"] .p19-btn{background:rgba(0,0,0,.07);border-color:rgba(0,0,0,.16);color:#1d1d1f}
+  #app-offline[data-off-theme="paper"] .p19-btn.primary{background:#1d1d1f;color:#fff;border-color:#1d1d1f}
+</style>
+
+<script id="v2-patch19-module">
+(function initV2Patch19Slim() {
+  if (!AIRP.p17) {
+    console.warn('V2 积木 19 需要先加载积木 17');
+    return;
+  }
+  const P17 = AIRP.p17;
+  const _clone = v => P17.clone(v);
+  const _emptyCog = () => ({ charKnows:'', charUnknown:'', userKnows:'', userUnknown:'', charRelView:'', userRelView:'' });
+  const _emptyLedger = () => ({ promises:[], items:[], habits:[] });
+  const _genVid = () => 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const _genMid = () => 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const _enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+  const TRASH_MAX_ITEMS = 50;
+  const TRASH_MAX_BYTES = 102400; // 100 KB
+  const TRASH_TTL_MS = 7 * 86400000;
+
+  const _pendingOnlineCapByKey = new Map();
+  const _onlineCapByTok = new Map();
+  const _msgCapMap = new WeakMap();
+  const _pendingOffCapByKey = new Map();
+  const _readyCapByChar = new Map(); // { cap, rawMatch, ts } — 仅内存瞬态匹配，不落盘
+  const _lastGenFailedMap = new Map();
+
+  // 流式节流缓存（纯内存，不落盘）
+  const _offStreamCache = new Map();  // charId -> { ts, len, html }
+  const _chatStreamCache = new Map(); // charId -> { ts, len, html }
+
+  function _estBytes(val) {
+    if (val === undefined || val === null) return 0;
+    let str = '';
+    try { str = typeof val === 'string' ? val : JSON.stringify(val); } catch { return 0; }
+    return _enc ? _enc.encode(str).length : str.length * 2;
+  }
+  function _fmtBytes(b) {
+    if (!b || b < 1024) return `${Math.max(0, Math.round(b || 0))} B`;
+    if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / 1048576).toFixed(2)} MB`;
+  }
+  function _clampKeep(v, fb) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fb;
+    return Math.max(0, Math.min(50, Math.round(n)));
+  }
+  // 仅提取 <cog_update> 与 <ledger_update> 标签块，彻底杜绝把整篇小说正文存进快照
+  function _extractTagBlocks(rawText) {
+    const s = String(rawText || '');
+    const blocks = [];
+    const re = /<(cog_update|ledger_update)>[\s\S]*?<\/\1>/gi;
+    let m;
+    while ((m = re.exec(s)) !== null) blocks.push(m[0].trim());
+    return blocks.join('\n');
+  }
+  function _readStateSnap(storyState) {
+    return {
+      cognition: _clone(storyState?.cognition || _emptyCog()),
+      ledger: _clone(storyState?.ledger || _emptyLedger())
+    };
+  }
+  function _writeStateSnap(storyState, snap) {
+    if (!storyState || !snap) return;
+    storyState.cognition = _clone(snap.cognition || _emptyCog());
+    storyState.ledger = _clone(snap.ledger || _emptyLedger());
+  }
+  function _hashState(snap) {
+    const c = snap?.cognition || {}, l = snap?.ledger || {};
+    return JSON.stringify({
+      c: [c.charKnows||'', c.charUnknown||'', c.userKnows||'', c.userUnknown||'', c.charRelView||'', c.userRelView||''],
+      p: (l.promises || []).map(x => [x.id||'', x.title||'', x.timeLabel||'', x.dueTs||0, x.status||'', !!x.skipTopic, x.userExtra||'', x.enabled!==false]),
+      i: (l.items || []).map(x => [x.id||'', x.text||'', x.enabled!==false]),
+      h: (l.habits || []).map(x => [x.id||'', x.text||'', x.enabled!==false])
+    });
+  }
+  function _ensureSnaps(container) {
+    if (!container) return {};
+    if (!container.storySnapshots || typeof container.storySnapshots !== 'object') container.storySnapshots = {};
+    return container.storySnapshots;
+  }
+  function _getContainer(channel, charId, containerId, wsRef = AIRP.ws) {
+    return channel === 'offline' ? P17.findSlot(charId, containerId, wsRef) : P17.findBranch(charId, containerId, wsRef);
+  }
+  function _getOwner(channel, charId, container, wsRef = AIRP.ws) {
+    return channel === 'offline' ? P17.resolveOfflineOwner(charId, container, wsRef) : P17.resolveOnlineOwner(charId, container, wsRef);
+  }
+  function _hasPendingVer(rec) {
+    return Boolean(rec && Object.values(rec.vers || {}).some(v => v && v.pendingRaw && v.status !== 'ignored' && (v.cogDiffs?.length || v.ldgDiffs?.length)));
+  }
+
+  function _computeUpdatesOnState(char, baseSnap, tagText) {
+    const nextState = _readStateSnap(baseSnap);
+    const cogDiffs = [], ldgDiffs = [];
+    const txt = String(tagText || '');
+
+    if (/<ledger_update>[\s\S]*?<\/ledger_update>/i.test(txt) && AIRP.ledger?.applyUpdateFromRaw && char) {
+      const beforeLdg = _clone(nextState.ledger);
+      const tmpChar = { id: char.id, name: char.name, avatar: char.avatar, cognition: _clone(nextState.cognition), ledger: _clone(nextState.ledger) };
+      const tmpStory = { cognition: tmpChar.cognition, ledger: tmpChar.ledger, pendingPromiseBrief: '' };
+      const prevLog = window.logSystem;
+      if (typeof prevLog === 'function') window.logSystem = () => {};
+      try {
+        P17.withScopedCharState({ uid: null, ws: AIRP.ws, char: tmpChar, storyState: tmpStory, owner: null }, () => {
+          AIRP.ledger.applyUpdateFromRaw(tmpChar, txt, true);
+        });
+      } finally {
+        if (typeof prevLog === 'function') window.logSystem = prevLog;
+      }
+      nextState.ledger = _clone(tmpStory.ledger || _emptyLedger());
+      const afterLdg = nextState.ledger;
+
+      const bPr = new Map((beforeLdg.promises || []).map(x => [x.id, x]));
+      const aPr = new Map((afterLdg.promises || []).map(x => [x.id, x]));
+      aPr.forEach((p, id) => {
+        if (!bPr.has(id)) ldgDiffs.push({ label: '新增约定', oldVal: '', newVal: `+ ${p.title}${p.timeLabel ? ` (${p.timeLabel})` : ''}` });
+        else if (bPr.get(id).status !== p.status) ldgDiffs.push({ label: '约定状态变更', oldVal: `${p.title} [${bPr.get(id).status}]`, newVal: `${p.title} → ${p.status === 'done' ? '已完成' : p.status}` });
+      });
+      bPr.forEach((p, id) => { if (!aPr.has(id)) ldgDiffs.push({ label: '移除约定', oldVal: p.title, newVal: '（已移除）', isDel: true }); });
+
+      const bIt = new Map((beforeLdg.items || []).map(x => [x.id, x]));
+      const aIt = new Map((afterLdg.items || []).map(x => [x.id, x]));
+      aIt.forEach((it, id) => { if (!bIt.has(id)) ldgDiffs.push({ label: '记录关键物品', oldVal: '', newVal: `+ ${it.text}` }); });
+      bIt.forEach((it, id) => { if (!aIt.has(id)) ldgDiffs.push({ label: '移除物品', oldVal: it.text, newVal: '（已移除）', isDel: true }); });
+
+      const bHb = new Map((beforeLdg.habits || []).map(x => [x.id, x]));
+      const aHb = new Map((afterLdg.habits || []).map(x => [x.id, x]));
+      aHb.forEach((hb, id) => { if (!bHb.has(id)) ldgDiffs.push({ label: '记下习惯/默契', oldVal: '', newVal: `+ ${hb.text}` }); });
+      bHb.forEach((hb, id) => { if (!aHb.has(id)) ldgDiffs.push({ label: '移除习惯', oldVal: hb.text, newVal: '（已移除）', isDel: true }); });
+    }
+
+    const cm = txt.match(/<cog_update>([\s\S]*?)<\/cog_update>/i);
+    if (cm) {
+      const cog = nextState.cognition;
+      const appendUnique = (cur, add) => {
+        const lines = String(cur || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (lines.includes(add)) return { changed: false, val: cur || '' };
+        lines.push(add);
+        return { changed: true, val: lines.join('\n') };
+      };
+      cm[1].split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(line => {
+        const kv = line.match(/^([a-z_]+)\s*[:：]\s*(.+)$/i); if (!kv) return;
+        const k = kv[1].toLowerCase(), v = kv[2].trim();
+        if (!v || /^(无变化|不变|略|none)$/i.test(v)) return;
+        if (k === 'char_learned') {
+          const r = appendUnique(cog.charKnows, v);
+          if (r.changed) { cog.charKnows = r.val; cogDiffs.push({ label: '角色知道的（新增）', oldVal: '', newVal: '+ ' + v }); }
+        } else if (k === 'char_unknown_left') {
+          const oldV = cog.charUnknown || '', nv = /^(无|没有|已全部知晓|已全部知道)$/.test(v) ? '' : v;
+          if (nv !== oldV) { cog.charUnknown = nv; cogDiffs.push({ label: '角色不知道的（已变更）', oldVal: oldV, newVal: nv || '（已全部知晓）' }); }
+        } else if (k === 'user_knows_add') {
+          const r = appendUnique(cog.userKnows, v);
+          if (r.changed) { cog.userKnows = r.val; cogDiffs.push({ label: '用户知道的（新增）', oldVal: '', newVal: '+ ' + v }); }
+        } else if (k === 'char_rel') {
+          const oldV = cog.charRelView || '';
+          if (v !== oldV) { cog.charRelView = v; cogDiffs.push({ label: '角色以为的双方关系（已变化）', oldVal: oldV, newVal: v }); }
+        }
+      });
+      if (cogDiffs.length) cog.lastUpdatedAt = Date.now();
+    }
+    return { cogDiffs, ldgDiffs, nextState, hasAny: cogDiffs.length > 0 || ldgDiffs.length > 0 };
+  }
+
+  function _findStateAtIndex(channel, container, upToIdx) {
+    const snaps = container?.storySnapshots, msgs = container?.messages || [];
+    if (!snaps || !msgs.length) return null;
+    const keyOf = m => channel === 'offline' ? m?.p19Mid : m?.turnId;
+    const activeVidOf = (m, rec) => {
+      if (channel === 'offline') return m?.swipes?.[m.swipeIndex || 0]?.p19Vid || rec?.idxToVid?.[m.swipeIndex || 0] || '';
+      return m?.p19Vid || rec?.idxToVid?.[container.turnSwipes?.[m?.turnId]?.index || 0] || '';
+    };
+    for (let i = Math.min(upToIdx, msgs.length - 1); i >= 0; i--) {
+      const m = msgs[i]; if (!m || m.role !== 'assistant' || m.kind === 'easter') continue;
+      const rec = snaps[keyOf(m)]; if (!rec) continue;
+      const vid = activeVidOf(m, rec), vRec = vid ? rec.vers?.[vid] : null;
+      return _clone((vRec?.status === 'applied' && vRec.postState) ? vRec.postState : rec.preState);
+    }
+    for (let i = upToIdx + 1; i < msgs.length; i++) {
+      const m = msgs[i]; if (!m || m.role !== 'assistant' || m.kind === 'easter') continue;
+      const rec = snaps[keyOf(m)]; if (rec?.preState) return _clone(rec.preState);
+    }
+    return null;
+  }
+  function _findFirstSnapFromIndex(channel, container, fromIdx) {
+    const snaps = container?.storySnapshots, msgs = container?.messages || [];
+    if (!snaps) return null;
+    for (let i = Math.max(0, fromIdx); i < msgs.length; i++) {
+      const m = msgs[i]; if (!m || m.role !== 'assistant' || m.kind === 'easter') continue;
+      const key = channel === 'offline' ? m.p19Mid : m.turnId;
+      if (key && snaps[key]?.preState) return { idx: i, snap: _clone(snaps[key].preState), key };
+    }
+    return null;
+  }
+
+  function _pushReadyCap(charId, cap, rawMatch) {
+    if (!charId || !cap) return;
+    if (!_readyCapByChar.has(charId)) _readyCapByChar.set(charId, []);
+    const q = _readyCapByChar.get(charId), now = Date.now();
+    while (q.length && now - q[0].ts > 15000) q.shift();
+    q.push({ cap, rawMatch: String(rawMatch || ''), ts: now });
+  }
+  function _popReadyCap(charId, rawText) {
+    const q = _readyCapByChar.get(charId); if (!q?.length) return null;
+    const raw = String(rawText || ''), tr = raw.trim();
+    let idx = q.findIndex(x => x.rawMatch === raw);
+    if (idx < 0 && tr) idx = q.findIndex(x => x.rawMatch.trim() === tr);
+    if (idx < 0) idx = 0;
+    return q.splice(idx, 1)[0]?.cap || null;
+  }
+
+  function _staleStickyKeys(wsRef = AIRP.ws) {
+    const st = wsRef?.wbStickyState; if (!st || typeof st !== 'object') return [];
+    const stale = [];
+    Object.keys(st).forEach(k => {
+      const parts = k.split(':');
+      if (parts.length < 3 || parts[2] === 'default') return;
+      const [ch, cid, sid] = parts;
+      const ok = ch === 'offline' ? P17.findSlot(cid, sid, wsRef) : P17.findBranch(cid, sid, wsRef);
+      if (!ok) stale.push(k);
+    });
+    return stale;
+  }
+
+  // ==================== 1. 核心对象 AIRP.p19 ====================
+  const P19 = AIRP.p19 = {
+    getCfg(wsRef = AIRP.ws) {
+      if (!wsRef) return { applyMode: 'pending', autoSumBuffer: true, onlineSnapKeep: 7, offlineSnapKeep: 5, migratedSlimV2: true };
+      if (!wsRef.p19Cfg || typeof wsRef.p19Cfg !== 'object') {
+        wsRef.p19Cfg = { applyMode: 'pending', autoSumBuffer: true, onlineSnapKeep: 7, offlineSnapKeep: 5, migratedSlimV2: true };
+      }
+      const c = wsRef.p19Cfg;
+      if (!['pending', 'auto_silent'].includes(c.applyMode)) c.applyMode = 'pending';
+      if (c.autoSumBuffer === undefined) c.autoSumBuffer = true;
+      if (!c.migratedSlimV2) {
+        c.onlineSnapKeep = _clampKeep(c.onlineSnapKeep, 7);
+        c.offlineSnapKeep = _clampKeep(c.offlineSnapKeep, 5);
+        delete c.snapKeepCount;
+        c.migratedSlimV2 = true;
+      }
+      if (c.onlineSnapKeep === undefined) c.onlineSnapKeep = 7;
+      if (c.offlineSnapKeep === undefined) c.offlineSnapKeep = 5;
+      return c;
+    },
+    getKeepCount(channel, wsRef = AIRP.ws) {
+      const c = this.getCfg(wsRef);
+      return channel === 'offline' ? _clampKeep(c.offlineSnapKeep, 5) : _clampKeep(c.onlineSnapKeep, 7);
+    },
+
+    // 严格按上限淘汰旧快照（含已应用的旧变更轮次！仅保护尚未处理的 pending 条目）
+    pruneSnapshots(channel, container, wsRef = AIRP.ws) {
+      const snaps = container?.storySnapshots; if (!snaps) return 0;
+      let removed = 0;
+      const alive = new Set();
+      (container.messages || []).forEach(m => {
+        if (!m || m.role !== 'assistant' || m.kind === 'easter') return;
+        const k = channel === 'offline' ? m.p19Mid : m.turnId;
+        if (k) alive.add(k);
+      });
+      Object.keys(snaps).forEach(k => {
+        if (!alive.has(k)) { delete snaps[k]; removed++; return; }
+        const rec = snaps[k];
+        const liveVids = new Set(Object.values(rec.idxToVid || {}).filter(Boolean));
+        if (rec.vers && liveVids.size) {
+          Object.keys(rec.vers).forEach(v => {
+            if (!liveVids.has(v)) delete rec.vers[v];
+          });
+        }
+        Object.values(rec.vers || {}).forEach(vr => {
+          if (!vr) return;
+          if (vr.pendingRaw) vr.pendingRaw = _extractTagBlocks(vr.pendingRaw);
+          if (vr.appliedRaw) vr.appliedRaw = _extractTagBlocks(vr.appliedRaw);
+        });
+      });
+
+      const keepN = this.getKeepCount(channel, wsRef);
+      const order = Object.keys(snaps).sort((a, b) => (snaps[b].ts || 0) - (snaps[a].ts || 0));
+      let keptNonPend = 0;
+      order.forEach(k => {
+        const rec = snaps[k];
+        if (_hasPendingVer(rec)) return;
+        if (keptNonPend < keepN) { keptNonPend++; return; }
+        delete snaps[k];
+        removed++;
+      });
+      return removed;
+    },
+
+    migrateSlimExisting(wsRef = AIRP.ws) {
+      if (!wsRef) return false;
+      this.getCfg(wsRef);
+      let removed = 0;
+      Object.values(wsRef.chatBranches || {}).forEach(o => (o?.branches || []).forEach(b => { removed += this.pruneSnapshots('online', b, wsRef); }));
+      Object.values(wsRef.offlineSlots || {}).forEach(o => (o?.slots || []).forEach(s => { removed += this.pruneSnapshots('offline', s, wsRef); }));
+      const trRemoved = this.trash.purgeExpired(wsRef);
+      if ((removed || trRemoved) && wsRef === AIRP.ws) setTimeout(() => AIRP.save?.(), 80);
+      return removed > 0 || trRemoved > 0;
+    },
+
+    // ---- 轻量回收站（仅存误删记忆：最多50条 / 100KB / 7天自动清） ----
+    trash: {
+      ensure(wsRef = AIRP.ws) {
+        if (!wsRef) return [];
+        if (!Array.isArray(wsRef.memoryTrash)) wsRef.memoryTrash = [];
+        return wsRef.memoryTrash;
+      },
+      purgeExpired(wsRef = AIRP.ws) {
+        const arr = this.ensure(wsRef), now = Date.now(), before = arr.length;
+        const fresh = arr.filter(it => it && (now - (it.deletedAt || now)) < TRASH_TTL_MS);
+        let bytes = 0;
+        const kept = [];
+        for (const it of fresh) {
+          if (kept.length >= TRASH_MAX_ITEMS) break;
+          const sz = _estBytes(it);
+          if (kept.length > 0 && bytes + sz > TRASH_MAX_BYTES) break;
+          bytes += sz; kept.push(it);
+        }
+        wsRef.memoryTrash = kept;
+        return before - kept.length;
+      },
+      pushMemory(mem, wsRef = AIRP.ws) {
+        if (!mem || !wsRef) return;
+        const arr = this.ensure(wsRef);
+        const copy = _clone(mem); copy.deletedAt = Date.now();
+        arr.unshift(copy);
+        this.purgeExpired(wsRef);
+      },
+      restore(trashId) {
+        const arr = this.ensure(AIRP.ws);
+        const idx = arr.findIndex(x => x.id === trashId);
+        if (idx < 0) return showToast('该记忆已过期或已清理');
+        const item = _clone(arr.splice(idx, 1)[0]);
+        delete item.deletedAt;
+        if (!Array.isArray(AIRP.ws.memories)) AIRP.ws.memories = [];
+        AIRP.ws.memories.push(item);
+        AIRP.save();
+        if (document.getElementById('app-memory')?.classList.contains('active')) AIRP.memory.render();
+        showToast(P17.isMemOrphan(item) ? '已恢复（原档已删，请在记忆App认领）' : '已恢复记忆');
+        AIRP.p19.openCleanupCenter('trash');
+      },
+      delPermanent(trashId) {
+        AIRP.ws.memoryTrash = this.ensure(AIRP.ws).filter(x => x.id !== trashId);
+        AIRP.save();
+        AIRP.p19.openCleanupCenter('trash');
+      },
+      clearAll() {
+        AIRP.ws.memoryTrash = [];
+        AIRP.save();
+        showToast('回收站已清空');
+        AIRP.p19.openCleanupCenter('trash');
+      }
+    },
+
+    // ---- 体积统计 & 快捷/全局清理 ----
+    getSnapStats(container) {
+      const snaps = container?.storySnapshots || {}, keys = Object.keys(snaps);
+      let pend = 0;
+      keys.forEach(k => { if (_hasPendingVer(snaps[k])) pend++; });
+      return { count: keys.length, pendingCount: pend, bytes: keys.length ? _estBytes(snaps) : 0 };
+    },
+    getExtraSwipesStats(channel, container) {
+      let count = 0, bytes = 0;
+      if (!container) return { count, bytes };
+      if (channel === 'online') {
+        Object.values(container.turnSwipes || {}).forEach(r => {
+          if (!r?.versions?.length || r.versions.length <= 1) return;
+          count += r.versions.length - 1;
+          r.versions.forEach((v, i) => { if (i !== (r.index || 0)) bytes += _estBytes(v); });
+        });
+      } else {
+        (container.messages || []).forEach(m => {
+          if (!m?.swipes?.length || m.swipes.length <= 1) return;
+          count += m.swipes.length - 1;
+          m.swipes.forEach((s, i) => { if (i !== (m.swipeIndex || 0)) bytes += _estBytes(s); });
+        });
+      }
+      return { count, bytes };
+    },
+    getGlobalStats(wsRef = AIRP.ws) {
+      let snapCount = 0, snapBytes = 0, snapPend = 0, swipeCount = 0, swipeBytes = 0;
+      Object.values(wsRef?.chatBranches || {}).forEach(o => (o?.branches || []).forEach(b => {
+        const ss = this.getSnapStats(b), sw = this.getExtraSwipesStats('online', b);
+        snapCount += ss.count; snapBytes += ss.bytes; snapPend += ss.pendingCount;
+        swipeCount += sw.count; swipeBytes += sw.bytes;
+      }));
+      Object.values(wsRef?.offlineSlots || {}).forEach(o => (o?.slots || []).forEach(s => {
+        const ss = this.getSnapStats(s), sw = this.getExtraSwipesStats('offline', s);
+        snapCount += ss.count; snapBytes += ss.bytes; snapPend += ss.pendingCount;
+        swipeCount += sw.count; swipeBytes += sw.bytes;
+      }));
+      const orphans = (wsRef?.memories || []).filter(m => P17.isMemOrphan(m));
+      const logCount = (AIRP.logs || []).length;
+      const staleSticky = _staleStickyKeys(wsRef);
+      this.trash.purgeExpired(wsRef);
+      const trashArr = this.trash.ensure(wsRef);
+      return {
+        snapCount, snapBytes, snapPend,
+        swipeCount, swipeBytes,
+        orphanCount: orphans.length, orphanBytes: orphans.length ? _estBytes(orphans) : 0,
+        logCount, logBytes: logCount ? _estBytes(AIRP.logs) : 0,
+        stickyCount: staleSticky.length,
+        trashCount: trashArr.length, trashBytes: trashArr.length ? _estBytes(trashArr) : 0
+      };
+    },
+
+    cleanContainerSnapshots(channel, charId, containerId, skipPending = true) {
+      const c = _getContainer(channel, charId, containerId, AIRP.ws); if (!c?.storySnapshots) return { removed: 0, freed: 0 };
+      const beforeB = _estBytes(c.storySnapshots);
+      let removed = 0;
+      Object.keys(c.storySnapshots).forEach(k => {
+        if (skipPending && _hasPendingVer(c.storySnapshots[k])) return;
+        delete c.storySnapshots[k]; removed++;
+      });
+      const afterB = Object.keys(c.storySnapshots).length ? _estBytes(c.storySnapshots) : 0;
+      AIRP.save();
+      return { removed, freed: Math.max(0, beforeB - afterB) };
+    },
+    cleanContainerExtraSwipes(channel, charId, containerId) {
+      const c = _getContainer(channel, charId, containerId, AIRP.ws); if (!c) return { removed: 0, freed: 0 };
+      const st = this.getExtraSwipesStats(channel, c);
+      if (!st.count) return { removed: 0, freed: 0 };
+      if (channel === 'online') {
+        c.turnSwipes = {};
+        if (c.storySnapshots) {
+          const keepVids = new Map();
+          (c.messages || []).forEach(m => { if (m?.turnId && m.p19Vid && !keepVids.has(m.turnId)) keepVids.set(m.turnId, m.p19Vid); });
+          Object.entries(c.storySnapshots).forEach(([tid, rec]) => {
+            const kv = keepVids.get(tid);
+            rec.idxToVid = kv ? { 0: kv } : {};
+            if (kv && rec.vers?.[kv]) rec.vers = { [kv]: rec.vers[kv] };
+          });
+        }
+      } else {
+        (c.messages || []).forEach(m => {
+          if (m?.swipes?.length > 1) { m.swipes = [m.swipes[m.swipeIndex || 0]]; m.swipeIndex = 0; }
+        });
+        if (c.storySnapshots) {
+          (c.messages || []).forEach(m => {
+            const rec = m?.p19Mid ? c.storySnapshots[m.p19Mid] : null; if (!rec) return;
+            const kv = m.swipes?.[0]?.p19Vid || rec.idxToVid?.[0];
+            rec.idxToVid = kv ? { 0: kv } : {};
+            if (kv && rec.vers?.[kv]) rec.vers = { [kv]: rec.vers[kv] };
+          });
+        }
+      }
+      AIRP.save();
+      return { removed: st.count, freed: st.bytes };
+    },
+
+    quickCleanSlot(channel, charId, containerId, kind) {
+      if (kind === 'snap') {
+        const ss = this.getSnapStats(_getContainer(channel, charId, containerId));
+        if (!ss.count) return showToast('本档暂无快照');
+        const r = this.cleanContainerSnapshots(channel, charId, containerId, true);
+        showToast(r.removed ? `已清 ${r.removed} 份快照（省 ${_fmtBytes(r.freed)}）` : '仅剩待确认变更条，未删除');
+      } else {
+        const r = this.cleanContainerExtraSwipes(channel, charId, containerId);
+        showToast(r.removed ? `已清 ${r.removed} 个旧版本（省 ${_fmtBytes(r.freed)}）` : '本档无多余旧版本');
+      }
+      if (channel === 'offline') AIRP.offline.openSettings(); else AIRP.chat.openSettings();
+    },
+
+    openCleanupCenter(tab = 'clean') {
+      const g = this.getGlobalStats(AIRP.ws);
+      const nav = `<div class="segmented" style="margin-bottom:8px;">
+        <button class="${tab==='clean'?'active':''}" onclick="AIRP.p19.openCleanupCenter('clean')">一键瘦身</button>
+        <button class="${tab==='trash'?'active':''}" onclick="AIRP.p19.openCleanupCenter('trash')">误删回收站${g.trashCount?`(${g.trashCount})`:''}</button>
+      </div>`;
+
+      if (tab === 'trash') {
+        const arr = this.trash.ensure(AIRP.ws);
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <b>全局瘦身与回收站</b>
+            <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
+          </div>
+          ${nav}
+          <div class="g-sub" style="margin-bottom:8px;">仅暂存你手动删除的记忆（最多 ${TRASH_MAX_ITEMS} 条 / 100 KB，7 天后自动清理）。当前占用 ${_fmtBytes(g.trashBytes)}。</div>
+          ${arr.length ? `<button class="btn danger sm" style="width:100%;margin-bottom:8px;" onclick="AIRP.p19.trash.clearAll()">清空回收站 (${arr.length} 条)</button>` : ''}
+          <div style="max-height:310px;overflow-y:auto;">
+            ${arr.length ? arr.map(it => {
+              const daysLeft = Math.max(1, Math.ceil((TRASH_TTL_MS - (Date.now() - (it.deletedAt || Date.now()))) / 86400000));
+              const cn = AIRP.ws.characters.find(c => c.id === it.charId)?.name || (it.charId === 'global' ? '全局' : '已删角色');
+              return `<div class="p19-trash-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                  <span style="font-size:11px;font-weight:600;">${escapeHtml(cn)}${it.slotName?`·${escapeHtml(it.slotName)}`:''} <span style="opacity:.55;font-weight:400;">· 剩${daysLeft}天</span></span>
+                  <span class="p19-ops">
+                    <button class="p19-btn primary" onclick="AIRP.p19.trash.restore('${it.id}')">恢复</button>
+                    <button class="p19-btn danger" onclick="AIRP.p19.trash.delPermanent('${it.id}')">删</button>
+                  </span>
+                </div>
+                <div class="g-sub" style="color:rgba(245,245,247,.78);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(it.content || '')}</div>
+              </div>`;
+            }).join('') : '<div class="g-sub" style="text-align:center;padding:28px 0;">回收站是空的，手机很干净</div>'}
+          </div>`);
+        return;
+      }
+
+      const c = this.getCfg();
+      const totalCleanable = g.snapBytes + g.swipeBytes + g.orphanBytes + g.logBytes;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <b>全局瘦身与回收站</b>
+          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
+        </div>
+        ${nav}
+        <div class="p19-stat-line" style="margin-bottom:8px;">可释放空间估算：<b>${_fmtBytes(totalCleanable)}</b>（不影响聊天正文与当前生效认知）</div>
+        <div class="glass-card" style="padding:4px 12px;">
+          <div class="p19-chk-row">
+            <label class="p19-chk-left"><input type="checkbox" id="p19CkSnap" ${g.snapCount?'checked':''}><div><div class="g-label" style="font-size:12.5px;">认知/档案历史快照</div><div class="g-sub">${g.snapCount} 份 · ${_fmtBytes(g.snapBytes)}${g.snapPend?`（保留 ${g.snapPend} 条待确认）`:''}</div></div></label>
+            <button class="p19-btn" onclick="AIRP.p19._trimAllByCap()">按上限裁</button>
+          </div>
+          <div class="p19-chk-row">
+            <label class="p19-chk-left"><input type="checkbox" id="p19CkSwipe" ${g.swipeCount?'checked':''}><div><div class="g-label" style="font-size:12.5px;">多余重Roll旧版本（线上+线下）</div><div class="g-sub">${g.swipeCount} 个旧版 · ${_fmtBytes(g.swipeBytes)}</div></div></label>
+          </div>
+          <div class="p19-chk-row">
+            <label class="p19-chk-left"><input type="checkbox" id="p19CkOrp" ${g.orphanCount?'checked':''}><div><div class="g-label" style="font-size:12.5px;">已删档残留孤儿记忆</div><div class="g-sub">${g.orphanCount} 条 · ${_fmtBytes(g.orphanBytes)}</div></div></label>
+          </div>
+          <div class="p19-chk-row">
+            <label class="p19-chk-left"><input type="checkbox" id="p19CkLog" ${g.logCount?'checked':''}><div><div class="g-label" style="font-size:12.5px;">系统诊断日志</div><div class="g-sub">${g.logCount} 条 · ${_fmtBytes(g.logBytes)}</div></div></label>
+          </div>
+          <div class="p19-chk-row">
+            <label class="p19-chk-left"><input type="checkbox" id="p19CkStk" ${g.stickyCount?'checked':''}><div><div class="g-label" style="font-size:12.5px;">失效世界书粘性缓存</div><div class="g-sub">${g.stickyCount} 项已删档残留</div></div></label>
+          </div>
+        </div>
+        <div class="glass-card" style="padding:6px 12px;margin-top:6px;">
+          <div class="g-row" style="padding:4px 0;"><span class="g-label" style="font-size:12px;">默认快照上限（线上 / 线下轮数）</span><span style="display:inline-flex;gap:4px;align-items:center;"><input class="g-input right" type="number" min="0" max="50" style="width:46px;padding:3px;" value="${c.onlineSnapKeep}" onchange="AIRP.p19.getCfg().onlineSnapKeep=Math.max(0,Math.min(50,parseInt(this.value)||0));AIRP.save()"><span>/</span><input class="g-input right" type="number" min="0" max="50" style="width:46px;padding:3px;" value="${c.offlineSnapKeep}" onchange="AIRP.p19.getCfg().offlineSnapKeep=Math.max(0,Math.min(50,parseInt(this.value)||0));AIRP.save()"></span></div>
+        </div>
+        <div style="display:flex;gap:7px;margin-top:8px;">
+          <button class="btn ghost sm" onclick="AIRP.sandbox?.clear?.();showToast('已释放沙盒网页缓存')">清沙盒缓存</button>
+          <button class="btn" style="flex:1;" onclick="AIRP.p19.runSelectedCleanup()">一键执行勾选瘦身</button>
+        </div>`);
+    },
+
+    _trimAllByCap() {
+      let removed = 0;
+      Object.values(AIRP.ws.chatBranches || {}).forEach(o => (o?.branches || []).forEach(b => { removed += this.pruneSnapshots('online', b); }));
+      Object.values(AIRP.ws.offlineSlots || {}).forEach(o => (o?.slots || []).forEach(s => { removed += this.pruneSnapshots('offline', s); }));
+      AIRP.save();
+      showToast(removed ? `已按上限裁剪 ${removed} 份旧快照` : '所有存档均在上限内');
+      this.openCleanupCenter('clean');
+    },
+
+    runSelectedCleanup() {
+      const doSnap = Boolean(document.getElementById('p19CkSnap')?.checked);
+      const doSwipe = Boolean(document.getElementById('p19CkSwipe')?.checked);
+      const doOrp = Boolean(document.getElementById('p19CkOrp')?.checked);
+      const doLog = Boolean(document.getElementById('p19CkLog')?.checked);
+      const doStk = Boolean(document.getElementById('p19CkStk')?.checked);
+      if (!doSnap && !doSwipe && !doOrp && !doLog && !doStk) return showToast('请先勾选至少一项');
+
+      let freed = 0;
+      const done = [];
+      if (doSnap) {
+        let n = 0;
+        Object.entries(AIRP.ws.chatBranches || {}).forEach(([cid, o]) => (o?.branches || []).forEach(b => { const r = this.cleanContainerSnapshots('online', cid, b.id, true); n += r.removed; freed += r.freed; }));
+        Object.entries(AIRP.ws.offlineSlots || {}).forEach(([cid, o]) => (o?.slots || []).forEach(s => { const r = this.cleanContainerSnapshots('offline', cid, s.id, true); n += r.removed; freed += r.freed; }));
+        if (n) done.push(`快照 ${n} 份`);
+      }
+      if (doSwipe) {
+        let n = 0;
+        Object.entries(AIRP.ws.chatBranches || {}).forEach(([cid, o]) => (o?.branches || []).forEach(b => { const r = this.cleanContainerExtraSwipes('online', cid, b.id); n += r.removed; freed += r.freed; }));
+        Object.entries(AIRP.ws.offlineSlots || {}).forEach(([cid, o]) => (o?.slots || []).forEach(s => { const r = this.cleanContainerExtraSwipes('offline', cid, s.id); n += r.removed; freed += r.freed; }));
+        if (n) done.push(`旧版 ${n} 个`);
+      }
+      if (doOrp) {
+        const orps = (AIRP.ws.memories || []).filter(m => P17.isMemOrphan(m));
+        if (orps.length) {
+          freed += _estBytes(orps);
+          AIRP.ws.memories = (AIRP.ws.memories || []).filter(m => !P17.isMemOrphan(m));
+          done.push(`残留记忆 ${orps.length} 条`);
+        }
+      }
+      if (doLog && AIRP.logs?.length) {
+        freed += _estBytes(AIRP.logs);
+        done.push(`日志 ${AIRP.logs.length} 条`);
+        AIRP.logs = [];
+        AIRP.chat?.updateDiag?.(); AIRP.offline?.updateDiagBtn?.();
+      }
+      if (doStk) {
+        const stale = _staleStickyKeys(AIRP.ws);
+        stale.forEach(k => delete AIRP.ws.wbStickyState[k]);
+        if (stale.length) done.push(`粘性缓存 ${stale.length} 项`);
+      }
+      AIRP.sandbox?.clear?.();
+      AIRP.save();
+      if (document.getElementById('app-memory')?.classList.contains('active')) AIRP.memory.render();
+      showToast(done.length ? `已清理：${done.join('、')}（约省 ${_fmtBytes(freed)}）` : '已无多余内容可清理');
+      this.openCleanupCenter('clean');
+    },
+
+    // ---- 小条渲染 & 应用 / 忽略 / 撤销 / 弹窗 ----
+    _buildBarHTML(channel, charId, containerId, recKey, vid, verRec) {
+      if (!verRec) return '';
+      const hasPend = Boolean(verRec.pendingRaw && (verRec.cogDiffs?.length || verRec.ldgDiffs?.length));
+      const cN = verRec.cogDiffs?.length || 0, lN = verRec.ldgDiffs?.length || 0;
+      const sumTxt = [cN ? `认知 ${cN}` : '', lN ? `档案 ${lN}` : ''].filter(Boolean).join(' · ');
+      const args = `'${channel}','${charId}','${containerId}','${recKey}','${vid}'`, stop = 'event.stopPropagation();';
+
+      if (verRec.status === 'pending' && hasPend) {
+        return `<div class="p19-bar" onclick="${stop}" ontouchstart="${stop}" onmousedown="${stop}">
+          <span class="p19-txt">✦ 本版拟变更：${sumTxt}</span>
+          <span class="p19-ops"><button class="p19-btn primary" onclick="${stop}AIRP.p19.openDiffModal(${args})">查看并应用</button><button class="p19-btn" onclick="${stop}AIRP.p19.ignoreVersion(${args})">忽略</button></span>
+        </div>`;
+      }
+      if (verRec.status === 'applied' && hasPend) {
+        return `<div class="p19-bar" onclick="${stop}" ontouchstart="${stop}" onmousedown="${stop}">
+          <span class="p19-txt">✦ 续写拟变更：${sumTxt}</span>
+          <span class="p19-ops"><button class="p19-btn primary" onclick="${stop}AIRP.p19.openDiffModal(${args})">查看并应用</button><button class="p19-btn" onclick="${stop}AIRP.p19.ignoreVersion(${args})">忽略</button></span>
+        </div>`;
+      }
+      if (verRec.status === 'applied' && (verRec.appliedCogDiffs?.length || verRec.appliedLdgDiffs?.length)) {
+        const aTxt = [verRec.appliedCogDiffs?.length ? `认知 ${verRec.appliedCogDiffs.length}` : '', verRec.appliedLdgDiffs?.length ? `档案 ${verRec.appliedLdgDiffs.length}` : ''].filter(Boolean).join(' · ');
+        return `<div class="p19-bar applied" onclick="${stop}" ontouchstart="${stop}" onmousedown="${stop}">
+          <span class="p19-txt">✦ 已应用：${aTxt}</span>
+          <span class="p19-ops"><button class="p19-btn" onclick="${stop}AIRP.p19.openDiffModal(${args})">查看</button><button class="p19-btn danger" onclick="${stop}AIRP.p19.undoVersion(${args})">撤销</button></span>
+        </div>`;
+      }
+      if (verRec.status === 'ignored' && (verRec.cogDiffs?.length || verRec.ldgDiffs?.length)) {
+        return `<div class="p19-bar ignored" onclick="${stop}" ontouchstart="${stop}" onmousedown="${stop}">
+          <span class="p19-txt">已忽略本版变更（${sumTxt}）</span>
+          <span class="p19-ops"><button class="p19-btn" onclick="${stop}AIRP.p19.openDiffModal(${args})">查看</button></span>
+        </div>`;
+      }
+      return '';
+    },
+    _refreshActiveRoom(channel, charId) {
+      if (channel === 'offline') {
+        if (document.getElementById('app-offline')?.classList.contains('active') && AIRP.offline?.subView === 'room' && AIRP.offline?.charId === charId) AIRP.offline.renderMessages(true);
+      } else {
+        if (document.getElementById('app-chat')?.classList.contains('active') && AIRP.runtime?.chatSubView === 'room' && AIRP.runtime?.activeChatCharId === charId) AIRP.chat.renderMessages(true);
+      }
+    },
+
+    _finalizeCapture(cap, container, recKey, activeIdx, msgListForTag, wsRef) {
+      const ch = wsRef?.characters?.find(c => c.id === cap.charId);
+      const owner = _getOwner(cap.channel, cap.charId, container, wsRef);
+      const st = owner ? P17.getStoryState(owner, cap.charId, wsRef) : null;
+      const genKey = cap.channel === 'offline' ? `${cap.uid}:${cap.charId}:${container.id}` : `${cap.uid}:${cap.charId}`;
+      if (cap.hadError || cap.aborted) {
+        _lastGenFailedMap.set(genKey, true);
+        if (cap.mode === 'normal' && cap.preBrief && st && !st.pendingPromiseBrief) st.pendingPromiseBrief = cap.preBrief;
+        return;
+      }
+      _lastGenFailedMap.delete(genKey);
+
+      const keepN = this.getKeepCount(cap.channel, wsRef);
+      const snaps = _ensureSnaps(container);
+      let rec = snaps[recKey];
+      if (!rec) {
+        if (keepN === 0 && !cap.capturedRaw) return;
+        rec = snaps[recKey] = {
+          preState: _clone(cap.preState), preBrief: cap.preBrief || '',
+          baseHash: _hashState(cap.preState), idxToVid: {}, vers: {}, ts: Date.now()
+        };
+      } else if (cap.mode === 'normal') {
+        rec.preState = _clone(cap.preState); rec.preBrief = cap.preBrief || ''; rec.baseHash = _hashState(cap.preState);
+      } else if (cap.mode === 'reroll' && !rec.preBrief && cap.preBrief) {
+        rec.preBrief = cap.preBrief;
+      }
+      rec.ts = Date.now();
+
+      let vid = cap.vid;
+      if (cap.mode === 'continue' && rec.idxToVid[activeIdx]) vid = rec.idxToVid[activeIdx];
+      else rec.idxToVid[activeIdx] = vid;
+      (msgListForTag || []).forEach(m => { if (m) m.p19Vid = vid; });
+
+      let verRec = rec.vers[vid];
+      if (!verRec) {
+        verRec = rec.vers[vid] = {
+          status: 'none', pendingRaw: '', appliedRaw: '',
+          cogDiffs: [], ldgDiffs: [], appliedCogDiffs: [], appliedLdgDiffs: [],
+          postState: null, appliedHash: ''
+        };
+      }
+
+      const tagOnly = _extractTagBlocks(cap.capturedRaw);
+      if (tagOnly) verRec.pendingRaw = verRec.pendingRaw ? `${verRec.pendingRaw}\n${tagOnly}` : tagOnly;
+
+      if (verRec.pendingRaw && ch && st) {
+        const baseForDiff = verRec.status === 'applied' ? _readStateSnap(st) : rec.preState;
+        const diffRes = _computeUpdatesOnState(ch, baseForDiff, verRec.pendingRaw);
+        verRec.cogDiffs = diffRes.cogDiffs; verRec.ldgDiffs = diffRes.ldgDiffs;
+        if (diffRes.hasAny) {
+          if (this.getCfg(wsRef).applyMode === 'auto_silent') {
+            _writeStateSnap(st, diffRes.nextState);
+            verRec.appliedRaw = verRec.appliedRaw ? `${verRec.appliedRaw}\n${verRec.pendingRaw}` : verRec.pendingRaw;
+            verRec.pendingRaw = '';
+            verRec.appliedCogDiffs = [...(verRec.appliedCogDiffs || []), ...diffRes.cogDiffs];
+            verRec.appliedLdgDiffs = [...(verRec.appliedLdgDiffs || []), ...diffRes.ldgDiffs];
+            verRec.cogDiffs = []; verRec.ldgDiffs = [];
+            verRec.status = 'applied';
+            verRec.postState = keepN > 0 ? _readStateSnap(st) : null;
+            verRec.appliedHash = _hashState(diffRes.nextState);
+            logSystem?.('info', `[${ch.name}] 已静默更新（认知 ${diffRes.cogDiffs.length} · 档案 ${diffRes.ldgDiffs.length}）`);
+            if (AIRP.meta?.activeUserId === cap.uid) showToast(`✦ 已自动更新（认知 ${diffRes.cogDiffs.length} · 档案 ${diffRes.ldgDiffs.length}），点小条可撤销`);
+          } else if (verRec.status !== 'applied') {
+            verRec.status = 'pending';
+          }
+        } else {
+          verRec.pendingRaw = '';
+        }
+      }
+      this.pruneSnapshots(cap.channel, container, wsRef);
+    },
+
+    applyVersion(channel, charId, containerId, recKey, vid, silentToast = false) {
+      const ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      const container = _getContainer(channel, charId, containerId, ws);
+      const owner = container ? _getOwner(channel, charId, container, ws) : null;
+      const st = owner ? P17.getStoryState(owner, charId, ws) : null;
+      const rec = container?.storySnapshots?.[recKey], verRec = rec?.vers?.[vid];
+      if (!ch || !st || !rec || !verRec || !verRec.pendingRaw) return false;
+      const diffRes = _computeUpdatesOnState(ch, _readStateSnap(st), verRec.pendingRaw);
+      if (diffRes.hasAny) {
+        _writeStateSnap(st, diffRes.nextState);
+        verRec.appliedCogDiffs = [...(verRec.appliedCogDiffs || []), ...diffRes.cogDiffs];
+        verRec.appliedLdgDiffs = [...(verRec.appliedLdgDiffs || []), ...diffRes.ldgDiffs];
+      }
+      verRec.appliedRaw = verRec.appliedRaw ? `${verRec.appliedRaw}\n${verRec.pendingRaw}` : verRec.pendingRaw;
+      verRec.pendingRaw = ''; verRec.cogDiffs = []; verRec.ldgDiffs = [];
+      verRec.status = (verRec.appliedCogDiffs.length || verRec.appliedLdgDiffs.length) ? 'applied' : 'none';
+      verRec.postState = this.getKeepCount(channel, ws) > 0 ? _readStateSnap(st) : null;
+      verRec.appliedHash = _hashState(diffRes.nextState);
+      this.pruneSnapshots(channel, container, ws);
+      AIRP.save(); AIRP.ledger?.refreshEntryBadges?.();
+      this._refreshActiveRoom(channel, charId);
+      if (!silentToast && diffRes.hasAny) showToast(`✦ 已应用：认知 ${diffRes.cogDiffs.length} · 档案 ${diffRes.ldgDiffs.length}`);
+      return diffRes.hasAny;
+    },
+    ignoreVersion(channel, charId, containerId, recKey, vid) {
+      const container = _getContainer(channel, charId, containerId, AIRP.ws);
+      const verRec = container?.storySnapshots?.[recKey]?.vers?.[vid]; if (!verRec) return;
+      if (verRec.status === 'applied') { verRec.pendingRaw = ''; verRec.cogDiffs = []; verRec.ldgDiffs = []; }
+      else verRec.status = 'ignored';
+      this.pruneSnapshots(channel, container, AIRP.ws);
+      AIRP.save(); this._refreshActiveRoom(channel, charId);
+      showToast('已忽略本版拟变更');
+    },
+    undoVersion(channel, charId, containerId, recKey, vid) {
+      const ws = AIRP.ws, container = _getContainer(channel, charId, containerId, ws);
+      const owner = container ? _getOwner(channel, charId, container, ws) : null;
+      const st = owner ? P17.getStoryState(owner, charId, ws) : null;
+      const rec = container?.storySnapshots?.[recKey], verRec = rec?.vers?.[vid];
+      if (!st || !rec || !verRec) return;
+      const curHash = _hashState(_readStateSnap(st));
+      const doRevert = () => {
+        _writeStateSnap(st, rec.preState);
+        verRec.pendingRaw = verRec.appliedRaw || verRec.pendingRaw; verRec.appliedRaw = '';
+        const ch = ws.characters.find(c => c.id === charId);
+        const dr = ch ? _computeUpdatesOnState(ch, rec.preState, verRec.pendingRaw) : { cogDiffs: [], ldgDiffs: [] };
+        verRec.cogDiffs = dr.cogDiffs; verRec.ldgDiffs = dr.ldgDiffs;
+        verRec.appliedCogDiffs = []; verRec.appliedLdgDiffs = [];
+        verRec.postState = null; verRec.appliedHash = '';
+        verRec.status = (dr.cogDiffs.length || dr.ldgDiffs.length) ? 'pending' : 'none';
+        AIRP.save(); AIRP.ledger?.refreshEntryBadges?.(); AIRP.ui.closeModal();
+        this._refreshActiveRoom(channel, charId);
+        showToast('已撤销本版认知与档案修改');
+      };
+      if (verRec.appliedHash && curHash !== verRec.appliedHash) {
+        this._pendingUndoFn = doRevert;
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>检测到后续手动修改</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+          <div class="glass-card"><div class="g-row col"><div class="g-sub">应用本版之后，认知或档案又发生过修改。撤销会直接退回本层生成前的状态，确定吗？</div></div></div>
+          <button class="btn danger" onclick="AIRP.p19._forceUndo()">仍退回本层生成前</button>`);
+        return;
+      }
+      doRevert();
+    },
+    _forceUndo() { if (this._pendingUndoFn) { const fn = this._pendingUndoFn; this._pendingUndoFn = null; fn(); } },
+
+    openDiffModal(channel, charId, containerId, recKey, vid) {
+      const ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      const container = _getContainer(channel, charId, containerId, ws);
+      const owner = container ? _getOwner(channel, charId, container, ws) : null;
+      const st = owner ? P17.getStoryState(owner, charId, ws) : null;
+      const rec = container?.storySnapshots?.[recKey], verRec = rec?.vers?.[vid];
+      if (!ch || !st || !rec || !verRec) return showToast('未找到本版快照');
+      const hasPend = Boolean(verRec.pendingRaw && (verRec.cogDiffs?.length || verRec.ldgDiffs?.length));
+      const cList = hasPend ? (verRec.cogDiffs || []) : (verRec.status === 'ignored' ? (verRec.cogDiffs || []) : (verRec.appliedCogDiffs || []));
+      const lList = hasPend ? (verRec.ldgDiffs || []) : (verRec.status === 'ignored' ? (verRec.ldgDiffs || []) : (verRec.appliedLdgDiffs || []));
+      const args = `'${channel}','${charId}','${containerId}','${recKey}','${vid}'`;
+      const renderItem = d => `<div class="p19-diff-item"><div style="font-size:11px;opacity:.7;font-weight:600;">${escapeHtml(d.label)}</div>${d.oldVal?`<div class="p19-diff-old">${escapeHtml(d.oldVal)}</div>`:''}<div class="${d.isDel?'p19-diff-del':'p19-diff-new'}">${escapeHtml(d.newVal||'')}</div></div>`;
+      const btns = hasPend
+        ? `<button class="btn ghost sm" onclick="AIRP.p19.ignoreVersion(${args});AIRP.ui.closeModal()">忽略本版</button><button class="btn ghost sm" onclick="AIRP.ui.closeModal()">稍后再定</button><button class="btn sm" style="flex:1;" onclick="AIRP.p19.applyVersion(${args});AIRP.ui.closeModal()">✦ 应用变更</button>`
+        : verRec.status === 'applied'
+          ? `<button class="btn danger sm" onclick="AIRP.p19.undoVersion(${args})">撤销变更</button><button class="btn ghost sm" onclick="AIRP.p19.openQuickEdit('${channel}','${charId}','${containerId}')">手动微调</button><button class="btn sm" style="flex:1;" onclick="AIRP.ui.closeModal()">关闭</button>`
+          : `<button class="btn ghost sm" onclick="AIRP.ui.closeModal()">关闭</button><button class="btn sm" style="flex:1;" onclick="AIRP.p19.applyVersion(${args});AIRP.ui.closeModal()">恢复并应用</button>`;
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">${renderAvatarHTML(ch.avatar, true)}<div style="min-width:0;"><b style="font-size:14.5px;">${hasPend?'✦ 待确认的认知与档案变更':(verRec.status==='applied'?'✦ 本版已应用的变更':'已忽略的变更内容')}</b><div class="g-sub">${escapeHtml(P17.getOwnerLabel(owner, charId))}</div></div></div>
+          <button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">关闭</button>
+        </div>
+        <div style="max-height:310px;overflow-y:auto;">
+          ${cList.length?`<div class="p19-diff-sec">信息差与关系认知（${cList.length}）</div>${cList.map(renderItem).join('')}`:''}
+          ${lList.length?`<div class="p19-diff-sec">角色档案匣：约定/物品/习惯（${lList.length}）</div>${lList.map(renderItem).join('')}`:''}
+          ${(!cList.length && !lList.length)?'<div class="g-sub" style="padding:18px 0;text-align:center;">无有效字段变更</div>':''}
+        </div>
+        <div style="display:flex;gap:6px;margin-top:10px;">${btns}</div>`);
+    },
+    openQuickEdit(channel, charId, containerId) {
+      const container = _getContainer(channel, charId, containerId, AIRP.ws);
+      const owner = container ? _getOwner(channel, charId, container, AIRP.ws) : null;
+      const st = owner ? P17.getStoryState(owner, charId, AIRP.ws) : null;
+      if (!st || !AIRP.ledger?.openQuickCogEdit) return;
+      AIRP.ledger._cogUndo = { charId, before: _clone(st.cognition), p17Owner: owner };
+      AIRP.ledger.openQuickCogEdit(charId);
+    },
+
+    autoApplyLastPending(channel, charId, container) {
+      if (!container?.storySnapshots || !Array.isArray(container.messages)) return;
+      const msgs = container.messages;
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const m = msgs[i];
+        if (!m || m.role !== 'assistant' || m.kind === 'easter') continue;
+        const recKey = channel === 'offline' ? m.p19Mid : m.turnId;
+        const rec = recKey ? container.storySnapshots[recKey] : null; if (!rec) return;
+        const curIdx = channel === 'offline' ? (m.swipeIndex || 0) : (container.turnSwipes?.[m.turnId]?.index || 0);
+        const vid = channel === 'offline' ? (m.swipes?.[curIdx]?.p19Vid || rec.idxToVid?.[curIdx]) : (m.p19Vid || rec.idxToVid?.[curIdx]);
+        const verRec = vid ? rec.vers?.[vid] : null;
+        if (verRec && verRec.pendingRaw && verRec.status !== 'ignored' && (verRec.cogDiffs?.length || verRec.ldgDiffs?.length)) {
+          if (this.applyVersion(channel, charId, container.id, recKey, vid, true)) showToast('✦ 已自动应用上一轮保留版的认知与档案变更');
+        }
+        return;
+      }
+    },
+
+    guardStateTransition(channel, charId, container, recKey, fromVid, targetState, onProceed, opts = {}) {
+      const owner = _getOwner(channel, charId, container, AIRP.ws);
+      const st = owner ? P17.getStoryState(owner, charId, AIRP.ws) : null;
+      const rec = container?.storySnapshots?.[recKey];
+      if (!st || !rec || !targetState) { onProceed(); return; }
+      const curHash = _hashState(_readStateSnap(st)), tgtHash = _hashState(targetState);
+      if (curHash === tgtHash) { onProceed(); return; }
+      const fromVer = fromVid ? rec.vers?.[fromVid] : null;
+      const cleanFromHashes = new Set([rec.baseHash]);
+      if (fromVer?.appliedHash) cleanFromHashes.add(fromVer.appliedHash);
+      if (fromVer?.postState) cleanFromHashes.add(_hashState(fromVer.postState));
+      if (cleanFromHashes.has(curHash)) {
+        _writeStateSnap(st, targetState);
+        AIRP.save(); AIRP.ledger?.refreshEntryBadges?.();
+        if (opts.toast) showToast(opts.toast);
+        onProceed(); return;
+      }
+      this._trCtx = { st, targetState, onProceed, onCancel: opts.onCancel || null, rec };
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>检测到手动改过认知或档案</b><button class="icon-pill-btn" onclick="AIRP.p19._finishTransition('cancel')">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><div class="g-sub">${escapeHtml(opts.conflictText||'当前认知/档案与本版本记录不一致，请选择处理方式：')}</div></div></div>
+        <div style="display:flex;gap:7px;">
+          <button class="btn ghost" style="flex:1;" onclick="AIRP.p19._finishTransition('keep')">保留当前手动修改</button>
+          <button class="btn" style="flex:1;" onclick="AIRP.p19._finishTransition('switch')">${escapeHtml(opts.switchBtn||'退回/同步该版状态')}</button>
+        </div>`);
+    },
+    _finishTransition(choice) {
+      const c = this._trCtx; this._trCtx = null;
+      AIRP.ui.closeModal(); if (!c) return;
+      if (choice === 'cancel') { c.onCancel?.(); return; }
+      if (choice === 'switch') { _writeStateSnap(c.st, c.targetState); AIRP.save(); AIRP.ledger?.refreshEntryBadges?.(); }
+      else if (choice === 'keep' && c.rec) { c.rec.preState = _readStateSnap(c.st); c.rec.baseHash = _hashState(c.rec.preState); AIRP.save(); }
+      c.onProceed();
+    },
+
+    // A. 聊天设置 & 线下设置里的紧凑管理卡
+    buildSettingsCardHTML(channel) {
+      const cfg = this.getCfg();
+      const isOff = channel === 'offline';
+      const cid = isOff ? AIRP.offline?.charId : AIRP.runtime?.activeChatCharId;
+      const cont = cid ? (isOff ? AIRP.offline.getSlot(cid) : AIRP.chat.getBranch(cid)) : null;
+      const ss = this.getSnapStats(cont), sw = this.getExtraSwipesStats(channel, cont);
+      const keepKey = isOff ? 'offlineSnapKeep' : 'onlineSnapKeep';
+      const keepVal = this.getKeepCount(channel);
+      const chips = isOff ? [3, 5, 8, 12] : [3, 5, 7, 10, 15];
+      const rerender = isOff ? 'AIRP.offline.openSettings()' : 'AIRP.chat.openSettings()';
+      return `
+        <div class="glass-card" id="p19CfgCard_${channel}" style="margin-top:-4px;">
+          <div class="g-row col">
+            <span class="g-label" style="font-size:12.5px;">认知与档案变更处理方式（含约定/物品/习惯）</span>
+            <div class="segmented" style="margin:3px 0 0;">
+              <button class="${cfg.applyMode==='pending'?'active':''}" onclick="AIRP.p19.getCfg().applyMode='pending';AIRP.save();${rerender}">挂起待确认（推荐）</button>
+              <button class="${cfg.applyMode==='auto_silent'?'active':''}" onclick="AIRP.p19.getCfg().applyMode='auto_silent';AIRP.save();${rerender}">自动静默写入</button>
+            </div>
+            <div class="g-sub" style="margin-top:3px;">${cfg.applyMode==='pending'?'生成完先在消息下挂小条不改存档，点应用或发下一句才写入；重Roll 零污染':'生成完直接写入不弹窗挡视线，点小条可撤销，重Roll/切版自动回退'}</div>
+          </div>
+          <div class="g-row">
+            <div><div class="g-label" style="font-size:12.5px;">自动总结保留 1 轮缓冲</div><div class="g-sub">不抢跑总结最后一条还没看完定稿的 AI 回复</div></div>
+            <label class="switch"><input type="checkbox" ${cfg.autoSumBuffer!==false?'checked':''} onchange="AIRP.p19.getCfg().autoSumBuffer=this.checked;AIRP.save()"><span class="slider"></span></label>
+          </div>
+          <div class="g-row col">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <div><div class="g-label" style="font-size:12.5px;">${isOff?'线下':'线上'}快照保留最近轮数（0=不存历史）</div><div class="g-sub">超限自动淘汰旧快照（含已应用轮次），不丢当前认知</div></div>
+              <input class="g-input right" type="number" min="0" max="50" style="width:62px;" value="${keepVal}"
+                onchange="AIRP.p19.getCfg().${keepKey}=Math.max(0,Math.min(50,parseInt(this.value)||0));AIRP.p19.migrateSlimExisting();AIRP.save();${rerender}">
+            </div>
+            <div class="p19-chip-row">${chips.map(n => `<span class="p19-chip" onclick="AIRP.p19.getCfg().${keepKey}=${n};AIRP.p19.migrateSlimExisting();AIRP.save();${rerender}">${n}轮</span>`).join('')}</div>
+          </div>
+          ${cont ? `<div class="g-row col" style="gap:6px;">
+            <div class="p19-stat-line">本档快照 <b>${ss.count}</b> 份（约 ${_fmtBytes(ss.bytes)}）· 多余旧重Roll <b>${sw.count}</b> 个（约 ${_fmtBytes(sw.bytes)}）</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;width:100%;">
+              <button class="p19-btn" style="flex:1;padding:5px 8px;" onclick="AIRP.p19.quickCleanSlot('${channel}','${cid}','${cont.id}','snap')">清本档快照</button>
+              <button class="p19-btn" style="flex:1;padding:5px 8px;" onclick="AIRP.p19.quickCleanSlot('${channel}','${cid}','${cont.id}','swipe')">清本档旧版</button>
+              <button class="p19-btn primary" style="padding:5px 10px;" onclick="AIRP.p19.openCleanupCenter('clean')">全局瘦身与回收站 ›</button>
+            </div>
+          </div>` : ''}
+        </div>`;
+    }
+  };
+
+  function _mountSettingsCard(view, channel) {
+    if (!view || view.querySelector(`#p19CfgCard_${channel}`)) return;
+    const p18Card = view.querySelector(`#p18CogBar_${channel}`);
+    if (p18Card) { p18Card.insertAdjacentHTML('afterend', P19.buildSettingsCardHTML(channel)); return; }
+    const cogTitle = [...view.querySelectorAll('.section-title')].find(t => t.textContent.includes('信息差与关系认知'));
+    if (cogTitle?.nextElementSibling) cogTitle.nextElementSibling.insertAdjacentElement('afterend', P19.buildSettingsCardHTML(channel));
+  }
+
+  // ==================== 2. 轻量提速：流式正则节流 + 退房释放沙盒缓存 ====================
+  if (AIRP.chat?.extractWidgets) {
+    const _prevExtract = AIRP.chat.extractWidgets.bind(AIRP.chat);
+    AIRP.chat.extractWidgets = function(rawText, overridePreset = null) {
+      return _prevExtract(String(rawText || '').replace(/<ledger_update>[\s\S]*?(<\/ledger_update>|$)/gi, ''), overridePreset);
+    };
+  }
+  if (AIRP.chat?.renderRichText) {
+    const _prevRich = AIRP.chat.renderRichText.bind(AIRP.chat);
+    AIRP.chat.renderRichText = function(rawText, role, charId, opts = {}) {
+      if (opts?.isStreaming && role === 'assistant' && typeof rawText === 'string' && rawText.length > 220) {
+        const now = performance.now(), ck = charId || '_';
+        const hit = _chatStreamCache.get(ck);
+        if (hit && rawText.length >= hit.len && now - hit.ts < 110) return hit.html;
+        const html = _prevRich(rawText, role, charId, opts);
+        _chatStreamCache.set(ck, { ts: now, len: rawText.length, html });
+        return html;
+      }
+      if (!opts?.isStreaming && charId) _chatStreamCache.delete(charId);
+      return _prevRich(rawText, role, charId, opts);
+    };
+  }
+  if (AIRP.offline?._renderNovelHtml) {
+    const _prevNovel = AIRP.offline._renderNovelHtml.bind(AIRP.offline);
+    AIRP.offline._renderNovelHtml = function(rawText, role, charId, pre, isStreaming = false, memoKey = '') {
+      if (isStreaming && typeof rawText === 'string') {
+        const now = performance.now(), ck = charId || '_';
+        const hit = _offStreamCache.get(ck);
+        if (hit && rawText.length >= hit.len && rawText.length > 260 && now - hit.ts < 130) return hit.html;
+        let html = '';
+        if (rawText.length > 450 && AIRP.chat?.renderRichText) {
+          // 长文流式打字期间跳过逐句引号高亮正则，写完后一次性恢复完整排版
+          const cfg = this.getCfg(charId), prevRx = AIRP.ws.chatConfig.enableRegex;
+          AIRP.ws.chatConfig.enableRegex = cfg.enableRegex !== false;
+          try { html = AIRP.chat.renderRichText(rawText, role, charId, { isStreaming: true, overridePreset: pre, memoKey }); }
+          finally { AIRP.ws.chatConfig.enableRegex = prevRx; }
+        } else {
+          html = _prevNovel(rawText, role, charId, pre, true, memoKey);
+        }
+        _offStreamCache.set(ck, { ts: now, len: rawText.length, html });
+        return html;
+      }
+      if (!isStreaming && charId) _offStreamCache.delete(charId);
+      return _prevNovel(rawText, role, charId, pre, isStreaming, memoKey);
+    };
+  }
+  if (AIRP.offline?.back) {
+    const _prevOffBack = AIRP.offline.back.bind(AIRP.offline);
+    AIRP.offline.back = function() {
+      const wasRoom = this.subView === 'room';
+      _prevOffBack();
+      if (wasRoom && this.subView === 'list') { _offStreamCache.clear(); AIRP.sandbox?.clear?.(); }
+    };
+  }
+  if (AIRP.chat?.back) {
+    const _prevChatBack = AIRP.chat.back.bind(AIRP.chat);
+    AIRP.chat.back = function() {
+      const wasRoom = AIRP.runtime?.chatSubView === 'room';
+      _prevChatBack();
+      if (wasRoom && AIRP.runtime?.chatSubView === 'list') { _chatStreamCache.clear(); AIRP.sandbox?.clear?.(); }
+    };
+  }
+
+  // ==================== 3. 拦截认知写入 & API Stream（原地追加不破 WeakMap 锁） ====================
+  if (AIRP.chat?.applyCogUpdate) {
+    const _prevApplyCog = AIRP.chat.applyCogUpdate.bind(AIRP.chat);
+    AIRP.chat.applyCogUpdate = function(char, rawText) {
+      const cap = _popReadyCap(char?.id, rawText);
+      if (cap) {
+        cap.capturedRaw = _extractTagBlocks(rawText);
+        _prevApplyCog(char, '');
+        return;
+      }
+      return _prevApplyCog(char, rawText);
+    };
+  }
+  if (AIRP.api?.stream) {
+    const _prevStream = AIRP.api.stream.bind(AIRP.api);
+    AIRP.api.stream = async function(api, messages, opts = {}, onChunk = () => {}) {
+      let cap = Array.isArray(messages) ? _msgCapMap.get(messages) : null;
+      if (!cap && Array.isArray(messages)) {
+        for (const m of messages) {
+          if (m?.role === 'system' && typeof m.content === 'string') {
+            const mt = m.content.match(/@@V16_CTX:(v16_\d+)@@/);
+            if (mt && _onlineCapByTok.has(mt[1])) { cap = _onlineCapByTok.get(mt[1]); _onlineCapByTok.delete(mt[1]); break; }
+          }
+        }
+      }
+      if (!cap) return await _prevStream(api, messages, opts, onChunk);
+
+      // 原地追加临时重Roll要求，保留数组引用以确保积木 17 WeakMap 隔离锁不丢失
+      if (cap.isReroll && cap.rerollNote && Array.isArray(messages)) {
+        const extraTxt = `【本轮重Roll附加导演要求（仅本轮生效）】\n${cap.rerollNote}`;
+        const isMerge = cap.channel === 'offline'
+          ? Boolean(AIRP.v16CtxWb?.getCtxCfg?.('offline', cap.charId, cap.ws)?.mergeSystemCompat)
+          : Boolean(cap.ws?.chatConfig?.mergeSystemCompat);
+        if (isMerge && messages[0]?.role === 'system') messages[0].content = `${messages[0].content}\n\n---\n\n${extraTxt}`;
+        else messages.push({ role: 'system', content: extraTxt });
+      }
+
+      let accRaw = '';
+      const genKey = cap.channel === 'offline' ? `${cap.uid}:${cap.charId}:${cap.containerId}` : `${cap.uid}:${cap.charId}`;
+      try {
+        const meta = await _prevStream(api, messages, opts, chunk => { accRaw += chunk; onChunk(chunk); });
+        _lastGenFailedMap.delete(genKey);
+        if (cap.mode !== 'impersonate') _pushReadyCap(cap.charId, cap, accRaw);
+        return meta;
+      } catch (err) {
+        cap.hadError = true; cap.aborted = err?.name === 'AbortError';
+        _lastGenFailedMap.set(genKey, true);
+        throw err;
+      }
+    };
+  }
+
+  // ==================== 4. 挂接线下 AIRP.offline ====================
+  if (AIRP.offline) {
+    const _prevOffBuild = AIRP.offline._buildApiPayload.bind(AIRP.offline);
+    AIRP.offline._buildApiPayload = function(charId, slot, histSlice, opts = {}) {
+      const res = _prevOffBuild(charId, slot, histSlice, opts);
+      const cap = _pendingOffCapByKey.get(`${AIRP.meta?.activeUserId}:${charId}:${slot?.id || ''}`);
+      if (cap && res?.messages) { _pendingOffCapByKey.delete(`${AIRP.meta?.activeUserId}:${charId}:${slot?.id || ''}`); _msgCapMap.set(res.messages, cap); }
+      return res;
+    };
+    const _prevOffConfirmMeta = AIRP.offline._confirmMeta.bind(AIRP.offline);
+    AIRP.offline._confirmMeta = function(runNow) {
+      if (this._metaCtx?.mode === 'reroll') {
+        const val = document.getElementById('offMetaTa')?.value.trim() || '', msgIdx = this._metaCtx.msgIdx;
+        AIRP.ui.closeModal(); this._p19RerollNote = val; this.rerollMsg(msgIdx); return;
+      }
+      return _prevOffConfirmMeta(runNow);
+    };
+    const _prevOffReroll = AIRP.offline.rerollMsg.bind(AIRP.offline);
+    AIRP.offline.rerollMsg = function(idx) {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null, m = sl?.messages?.[idx];
+      if (!m || m.role !== 'assistant') return;
+      const rec = m.p19Mid ? sl.storySnapshots?.[m.p19Mid] : null;
+      if (!rec) return _prevOffReroll(idx);
+      const fromVid = m.swipes?.[m.swipeIndex || 0]?.p19Vid || rec.idxToVid?.[m.swipeIndex || 0] || '';
+      P19.guardStateTransition('offline', cid, sl, m.p19Mid, fromVid, rec.preState, () => _prevOffReroll(idx), {
+        toast: '已退回本层生成前的认知与档案，开始重Roll',
+        conflictText: '重Roll 前检测到你手动改过认知或档案。请选择这次重Roll 使用哪一份状态：',
+        switchBtn: '退回本层前状态', onCancel: () => { this._p19RerollNote = ''; }
+      });
+    };
+    const _prevOffGen = AIRP.offline.generate.bind(AIRP.offline);
+    AIRP.offline.generate = async function(opts = {}) {
+      const uid = AIRP.meta?.activeUserId, ws = AIRP.ws, cid = this.charId;
+      if (!cid || !ws) return _prevOffGen(opts);
+      const sl = this.getSlot(cid, ws), key = this._genKey(cid, sl.id);
+      if (this.abortMap.has(key)) return _prevOffGen(opts);
+      const mode = opts?.mode || 'normal', targetIdx = opts?.targetIdx ?? null;
+      const rerollNote = mode === 'reroll' ? (this._p19RerollNote || '') : '';
+      this._p19RerollNote = '';
+      if (mode === 'normal') P19.autoApplyLastPending('offline', cid, sl);
+
+      const owner = P17.resolveOfflineOwner(cid, sl, ws), st = owner ? P17.getStoryState(owner, cid, ws) : null;
+      let preBrief = st?.pendingPromiseBrief || '';
+      if (mode === 'reroll' && targetIdx !== null) {
+        const tm = sl.messages?.[targetIdx], trec = tm?.p19Mid ? sl.storySnapshots?.[tm.p19Mid] : null;
+        if (trec?.preBrief && st && !st.pendingPromiseBrief) { st.pendingPromiseBrief = trec.preBrief; preBrief = trec.preBrief; }
+      }
+      const beforeLen = (sl.messages || []).length;
+      const cap = { channel: 'offline', uid, ws, charId: cid, containerId: sl.id, mode, isReroll: mode === 'reroll', rerollNote, preState: _readStateSnap(st), preBrief, vid: _genVid(), capturedRaw: '', hadError: false, aborted: false };
+      _pendingOffCapByKey.set(`${uid}:${cid}:${sl.id}`, cap);
+      try { await _prevOffGen(opts); } finally { _pendingOffCapByKey.delete(`${uid}:${cid}:${sl.id}`); _offStreamCache.delete(cid); }
+
+      let msgObj = null;
+      if ((mode === 'reroll' || mode === 'continue') && targetIdx !== null) msgObj = sl.messages?.[targetIdx];
+      else { for (let i = sl.messages.length - 1; i >= Math.max(0, beforeLen - 1); i--) { if (sl.messages[i]?.role === 'assistant') { msgObj = sl.messages[i]; break; } } }
+      if (msgObj && msgObj.role === 'assistant') {
+        if (!msgObj.p19Mid) msgObj.p19Mid = _genMid();
+        const activeIdx = msgObj.swipeIndex || 0, sw = msgObj.swipes?.[activeIdx] || null;
+        P19._finalizeCapture(cap, sl, msgObj.p19Mid, activeIdx, sw ? [sw] : [], ws);
+        if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+        P19._refreshActiveRoom('offline', cid);
+      }
+    };
+    const _prevOffSwipe = AIRP.offline.swipe.bind(AIRP.offline);
+    AIRP.offline.swipe = function(idx, d) {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null, m = sl?.messages?.[idx];
+      if (!m?.swipes || m.swipes.length < 2) return;
+      const rec = m.p19Mid ? sl.storySnapshots?.[m.p19Mid] : null; if (!rec) return _prevOffSwipe(idx, d);
+      const fromIdx = m.swipeIndex || 0, toIdx = (fromIdx + d + m.swipes.length) % m.swipes.length;
+      const fromVid = m.swipes[fromIdx]?.p19Vid || rec.idxToVid?.[fromIdx] || '';
+      const toVid = m.swipes[toIdx]?.p19Vid || rec.idxToVid?.[toIdx] || '';
+      const toVer = toVid ? rec.vers?.[toVid] : null;
+      const targetState = (toVer?.status === 'applied' && toVer.postState) ? toVer.postState : rec.preState;
+      P19.guardStateTransition('offline', cid, sl, m.p19Mid, fromVid, targetState, () => _prevOffSwipe(idx, d), {
+        toast: toVer?.status === 'applied' ? '已同步切至该版本的认知与档案' : '已切回本层改前认知与档案',
+        conflictText: '切换版本时检测到当前认知/档案有变化，是否一并同步到目标版本？', switchBtn: '同步目标版状态'
+      });
+    };
+    const _prevOffDelSwipe = AIRP.offline.delCurrentSwipe.bind(AIRP.offline);
+    AIRP.offline.delCurrentSwipe = function(idx) {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null, m = sl?.messages?.[idx];
+      if (!m?.swipes || m.swipes.length <= 1) return;
+      const rec = m.p19Mid ? sl.storySnapshots?.[m.p19Mid] : null; if (!rec) return _prevOffDelSwipe(idx);
+      const delVid = m.swipes[m.swipeIndex || 0]?.p19Vid || rec.idxToVid?.[m.swipeIndex || 0] || '';
+      _prevOffDelSwipe(idx);
+      if (delVid) delete rec.vers[delVid];
+      rec.idxToVid = {}; (m.swipes || []).forEach((s, i) => { if (s?.p19Vid) rec.idxToVid[i] = s.p19Vid; });
+      const newVid = m.swipes?.[m.swipeIndex || 0]?.p19Vid || rec.idxToVid?.[m.swipeIndex || 0] || '';
+      const newVer = newVid ? rec.vers?.[newVid] : null;
+      const tgt = (newVer?.status === 'applied' && newVer.postState) ? newVer.postState : rec.preState;
+      const st = P17.getStoryState(P17.resolveOfflineOwner(cid, sl), cid);
+      if (st && tgt && _hashState(_readStateSnap(st)) !== _hashState(tgt)) { _writeStateSnap(st, tgt); showToast('已同步切换至相邻版本的认知与档案'); }
+      AIRP.save(); this.renderMessages(true);
+    };
+    const _prevOffClearSwipes = AIRP.offline.clearSwipes.bind(AIRP.offline);
+    AIRP.offline.clearSwipes = function() {
+      _prevOffClearSwipes();
+      const sl = this.charId ? this.getSlot(this.charId) : null;
+      if (sl?.storySnapshots) {
+        (sl.messages || []).forEach(m => {
+          const rec = m?.p19Mid ? sl.storySnapshots[m.p19Mid] : null; if (!rec) return;
+          const kv = m.swipes?.[m.swipeIndex || 0]?.p19Vid || rec.idxToVid?.[m.swipeIndex || 0];
+          rec.idxToVid = kv ? { 0: kv } : {};
+          if (kv && rec.vers?.[kv]) rec.vers = { [kv]: rec.vers[kv] };
+        });
+        AIRP.save();
+      }
+    };
+    const _prevOffRenderMsgs = AIRP.offline.renderMessages.bind(AIRP.offline);
+    AIRP.offline.renderMessages = function(preserveScroll = false) {
+      _prevOffRenderMsgs(preserveScroll);
+      const box = document.getElementById('offStream'), cid = this.charId; if (!box || !cid) return;
+      const sl = this.getSlot(cid), snaps = sl?.storySnapshots; if (!snaps) return;
+      box.querySelectorAll('.off-card[data-off-idx]').forEach(card => {
+        if (card.querySelector('.p19-bar')) return;
+        const idx = +card.getAttribute('data-off-idx'), m = sl.messages?.[idx]; if (!m || m.role !== 'assistant' || !m.p19Mid) return;
+        const rec = snaps[m.p19Mid]; if (!rec) return;
+        const swIdx = m.swipeIndex || 0, vid = m.swipes?.[swIdx]?.p19Vid || rec.idxToVid?.[swIdx], verRec = vid ? rec.vers?.[vid] : null;
+        if (!verRec) return;
+        const html = P19._buildBarHTML('offline', cid, sl.id, m.p19Mid, vid, verRec); if (!html) return;
+        const foot = card.querySelector('.off-card-foot');
+        if (foot) foot.insertAdjacentHTML('beforebegin', html); else card.insertAdjacentHTML('beforeend', html);
+      });
+    };
+    const _prevOffDelMsg = AIRP.offline.delMsg.bind(AIRP.offline);
+    AIRP.offline.delMsg = function(idx) {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null, m = sl?.messages?.[idx]; if (!m) return;
+      let lastAi = -1; for (let i = sl.messages.length - 1; i >= 0; i--) { if (sl.messages[i]?.role === 'assistant') { lastAi = i; break; } }
+      const rec = (idx === lastAi && m.p19Mid) ? sl.storySnapshots?.[m.p19Mid] : null;
+      const st = P17.getStoryState(P17.resolveOfflineOwner(cid, sl), cid);
+      if (rec && st && _hashState(_readStateSnap(st)) !== _hashState(rec.preState)) {
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>删除第 #${idx + 1} 层回复</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+          <div class="glass-card"><div class="g-row col"><div class="g-sub">这一层是当前末尾回复，且生成后认知/档案有过变更。是否一并退回它之前的状态？</div></div></div>
+          <div style="display:flex;gap:7px;"><button class="btn ghost" style="flex:1;" onclick="AIRP.p19._execOffDelMsg(${idx},false)">仅删消息</button><button class="btn danger" style="flex:1;" onclick="AIRP.p19._execOffDelMsg(${idx},true)">删除并退回状态</button></div>`);
+        return;
+      }
+      if (m.p19Mid && sl.storySnapshots) delete sl.storySnapshots[m.p19Mid];
+      _prevOffDelMsg(idx);
+    };
+    P19._execOffDelMsg = (idx, rollback) => {
+      const cid = AIRP.offline.charId, sl = AIRP.offline.getSlot(cid), m = sl.messages[idx];
+      const rec = m?.p19Mid ? sl.storySnapshots?.[m.p19Mid] : null;
+      if (rollback && rec?.preState) { const st = P17.getStoryState(P17.resolveOfflineOwner(cid, sl), cid); if (st) _writeStateSnap(st, rec.preState); }
+      if (m?.p19Mid && sl.storySnapshots) delete sl.storySnapshots[m.p19Mid];
+      AIRP.ui.closeModal(); _prevOffDelMsg(idx);
+      if (rollback) showToast('已删除并退回认知与档案');
+    };
+    AIRP.offline.delFrom = function(idx) {
+      const cid = this.charId, sl = cid ? this.getSlot(cid) : null; if (!sl) return;
+      const n = sl.messages.length - idx; if (n <= 0) return;
+      const firstSnap = _findFirstSnapFromIndex('offline', sl, idx);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="color:#ff6961;">删除第 #${idx + 1} 层及下方 ${n} 条</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><div class="g-sub">将删除所选位置到末尾的全部记录并调整总结指针。</div></div>${firstSnap?`<div class="g-row"><span class="g-label" style="font-size:12.5px;">同时将认知与档案退回至第 #${idx + 1} 层之前</span><label class="switch"><input type="checkbox" id="p19OffRbChk" checked><span class="slider"></span></label></div>`:''}</div>
+        <button class="btn danger" onclick="AIRP.p19._execOffDelFrom(${idx})">确认删除</button>`);
+    };
+    P19._execOffDelFrom = idx => {
+      const cid = AIRP.offline.charId, sl = AIRP.offline.getSlot(cid);
+      const firstSnap = Boolean(document.getElementById('p19OffRbChk')?.checked) ? _findFirstSnapFromIndex('offline', sl, idx) : null;
+      if (firstSnap) { const st = P17.getStoryState(P17.resolveOfflineOwner(cid, sl), cid); if (st) _writeStateSnap(st, firstSnap.snap); }
+      sl.messages.splice(idx); sl.summarizedCount = Math.min(sl.summarizedCount || 0, sl.messages.length);
+      P19.pruneSnapshots('offline', sl); AIRP.save(); AIRP.ui.closeModal(); AIRP.offline.renderSlotBar(); AIRP.offline.renderMessages();
+      showToast(firstSnap ? '已删除并退回认知与档案' : '已删除含下文');
+    };
+    const _prevOffBatchDel = AIRP.offline.batchDel.bind(AIRP.offline);
+    AIRP.offline.batchDel = function() { const cid = this.charId, sl = cid ? this.getSlot(cid) : null; _prevOffBatchDel(); if (sl) { P19.pruneSnapshots('offline', sl); AIRP.save(); } };
+    const _prevOffSet = AIRP.offline.openSettings.bind(AIRP.offline);
+    AIRP.offline.openSettings = function() { _prevOffSet(); _mountSettingsCard(document.getElementById('offSettingsView'), 'offline'); };
+  }
+
+  // ==================== 5. 挂接线上 AIRP.chat ====================
+  if (AIRP.chat) {
+    const _prevChatBuildCog = AIRP.chat.buildCogBlock.bind(AIRP.chat);
+    AIRP.chat.buildCogBlock = function(char, wsRef) {
+      const resStr = _prevChatBuildCog(char, wsRef);
+      if (char && typeof resStr === 'string') {
+        const tok = resStr.match(/@@V16_CTX:(v16_\d+)@@/)?.[1], cap = _pendingOnlineCapByKey.get(`${AIRP.meta?.activeUserId}:${char.id}`);
+        if (tok && cap) { _pendingOnlineCapByKey.delete(`${AIRP.meta?.activeUserId}:${char.id}`); _onlineCapByTok.set(tok, cap); setTimeout(() => _onlineCapByTok.delete(tok), 15000); }
+      }
+      return resStr;
+    };
+    const _prevChatConfirmMeta = AIRP.chat._confirmMeta.bind(AIRP.chat);
+    AIRP.chat._confirmMeta = function(runNow) {
+      if (this._metaCtx?.mode === 'reroll') {
+        const val = document.getElementById('v2MetaTa')?.value.trim() || '', turnId = this._metaCtx.turnId;
+        AIRP.ui.closeModal(); this._p19RerollNote = val;
+        if (turnId) this.rerollTurn(turnId); else this.rerollLast();
+        return;
+      }
+      return _prevChatConfirmMeta(runNow);
+    };
+    const _prevChatRerollTurn = AIRP.chat.rerollTurn.bind(AIRP.chat);
+    AIRP.chat.rerollTurn = function(tid) {
+      const cid = AIRP.runtime?.activeChatCharId;
+      if (!cid || AIRP.activeGen?.has(`${AIRP.meta.activeUserId}:${cid}`)) return _prevChatRerollTurn(tid);
+      const br = this.getBranch(cid), rec = br.storySnapshots?.[tid]; if (!rec) return _prevChatRerollTurn(tid);
+      const curIdx = br.turnSwipes?.[tid]?.index || 0, idxs = this._turnIdxs(br, tid);
+      const fromVid = (idxs.length ? br.messages[idxs[0]]?.p19Vid : '') || rec.idxToVid?.[curIdx] || '';
+      P19.guardStateTransition('online', cid, br, tid, fromVid, rec.preState, () => _prevChatRerollTurn(tid), {
+        toast: '已退回本轮生成前的认知与档案，开始重Roll',
+        conflictText: '重Roll 前检测到你手动改过认知或档案。请选择这次重Roll 使用哪一份状态：',
+        switchBtn: '退回本轮前状态', onCancel: () => { this._p19RerollNote = ''; }
+      });
+    };
+    const _prevChatTrig = AIRP.chat.triggerGenerate.bind(AIRP.chat);
+    AIRP.chat.triggerGenerate = async function(rerollOpt = null) {
+      const uid = AIRP.meta?.activeUserId, ws = AIRP.ws, cid = AIRP.runtime?.activeChatCharId;
+      if (!uid || !ws || !cid || AIRP.activeGen?.has(`${uid}:${cid}`)) return _prevChatTrig(rerollOpt);
+      const br = this.getBranch(cid, ws), isReroll = Boolean(rerollOpt?.turnId);
+      const rerollNote = isReroll ? (this._p19RerollNote || '') : '';
+      this._p19RerollNote = '';
+      if (!isReroll) P19.autoApplyLastPending('online', cid, br);
+
+      const owner = P17.resolveOnlineOwner(cid, br, ws), st = owner ? P17.getStoryState(owner, cid, ws) : null;
+      let preBrief = st?.pendingPromiseBrief || '';
+      if (isReroll && rerollOpt.turnId) {
+        const trec = br.storySnapshots?.[rerollOpt.turnId];
+        if (trec?.preBrief && st && !st.pendingPromiseBrief) { st.pendingPromiseBrief = trec.preBrief; preBrief = trec.preBrief; }
+      }
+      const beforeLen = (br.messages || []).length;
+      const cap = { channel: 'online', uid, ws, charId: cid, containerId: br.id, mode: isReroll ? 'reroll' : 'normal', isReroll, rerollNote, preState: _readStateSnap(st), preBrief, vid: _genVid(), capturedRaw: '', hadError: false, aborted: false };
+      const mapKey = `${uid}:${cid}`;
+      _pendingOnlineCapByKey.set(mapKey, cap);
+      try { await _prevChatTrig(rerollOpt); } finally { if (_pendingOnlineCapByKey.get(mapKey) === cap) _pendingOnlineCapByKey.delete(mapKey); _chatStreamCache.delete(cid); }
+
+      const msgs = br.messages || [];
+      let turnId = rerollOpt?.turnId || null;
+      if (!turnId) { for (let i = msgs.length - 1; i >= Math.max(0, beforeLen - 1); i--) { if (msgs[i]?.role === 'assistant' && msgs[i].turnId) { turnId = msgs[i].turnId; break; } } }
+      if (turnId) {
+        const idxs = []; msgs.forEach((m, i) => { if (m?.turnId === turnId) idxs.push(i); });
+        const tr = br.turnSwipes?.[turnId], activeIdx = tr?.index || 0;
+        P19._finalizeCapture(cap, br, turnId, activeIdx, idxs.map(i => msgs[i]), ws);
+        if (tr && idxs.length) tr.versions[activeIdx] = _clone(msgs.slice(idxs[0], idxs[0] + idxs.length));
+        if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+        P19._refreshActiveRoom('online', cid);
+      }
+    };
+    const _prevSwitchTurn = AIRP.chat.switchTurnSwipe.bind(AIRP.chat);
+    AIRP.chat.switchTurnSwipe = function(tid, delta) {
+      const cid = AIRP.runtime?.activeChatCharId, br = cid ? this.getBranch(cid) : null;
+      const tr = br?.turnSwipes?.[tid], rec = br?.storySnapshots?.[tid];
+      if (!tr || tr.versions.length < 2 || !rec) return _prevSwitchTurn(tid, delta);
+      const fromIdx = tr.index || 0, toIdx = (fromIdx + delta + tr.versions.length) % tr.versions.length;
+      const idxs = this._turnIdxs(br, tid);
+      const fromVid = (idxs.length ? br.messages[idxs[0]]?.p19Vid : '') || rec.idxToVid?.[fromIdx] || '';
+      const toVid = tr.versions[toIdx]?.[0]?.p19Vid || rec.idxToVid?.[toIdx] || '';
+      const toVer = toVid ? rec.vers?.[toVid] : null;
+      const targetState = (toVer?.status === 'applied' && toVer.postState) ? toVer.postState : rec.preState;
+      P19.guardStateTransition('online', cid, br, tid, fromVid, targetState, () => _prevSwitchTurn(tid, delta), {
+        toast: toVer?.status === 'applied' ? '已同步切至该版本的认知与档案' : '已切回本轮改前认知与档案',
+        conflictText: '切换回复版本时检测到当前认知/档案有变化，是否同步切换状态？', switchBtn: '同步目标版状态'
+      });
+    };
+    const _prevClearExtra = AIRP.chat.clearExtraVersions.bind(AIRP.chat);
+    AIRP.chat.clearExtraVersions = function() {
+      _prevClearExtra();
+      const cid = AIRP.runtime?.activeChatCharId; if (!cid) return;
+      (AIRP.ws.chatBranches?.[cid]?.branches || []).forEach(br => {
+        if (!br.storySnapshots) return;
+        const keepVids = new Map();
+        (br.messages || []).forEach(m => { if (m?.turnId && m.p19Vid && !keepVids.has(m.turnId)) keepVids.set(m.turnId, m.p19Vid); });
+        Object.entries(br.storySnapshots).forEach(([tid, rec]) => {
+          const kv = keepVids.get(tid);
+          rec.idxToVid = kv ? { 0: kv } : {};
+          if (kv && rec.vers?.[kv]) rec.vers = { [kv]: rec.vers[kv] };
+        });
+      });
+      AIRP.save();
+    };
+    const _prevChatFork = AIRP.chat.forkBranch.bind(AIRP.chat);
+    AIRP.chat.forkBranch = function(upTo = null) {
+      const cid = AIRP.runtime?.activeChatCharId, cur = cid ? this.getBranch(cid) : null;
+      const before = new Set(cid ? this.ensureBranches(cid).branches.map(b => b.id) : []);
+      _prevChatFork(upTo);
+      const nb = cid ? this.ensureBranches(cid).branches.find(b => !before.has(b.id)) : null; if (!nb || !cur) return;
+      if (upTo !== null) {
+        const snap = _findStateAtIndex('online', cur, upTo);
+        if (snap && nb.storyState) { _writeStateSnap(nb.storyState, snap); showToast(`已继承第 #${upTo + 1} 层当时的认知与档案`); }
+        const alive = new Set((nb.messages || []).map(m => m?.turnId).filter(Boolean));
+        nb.storySnapshots = {}; alive.forEach(t => { if (cur.storySnapshots?.[t]) nb.storySnapshots[t] = _clone(cur.storySnapshots[t]); });
+      } else if (cur.storySnapshots) nb.storySnapshots = _clone(cur.storySnapshots);
+      AIRP.save();
+    };
+    const _prevChatDelMsg = AIRP.chat.delMsg.bind(AIRP.chat);
+    AIRP.chat.delMsg = function(idx) {
+      const cid = AIRP.runtime?.activeChatCharId, br = cid ? this.getBranch(cid) : null, m = br?.messages?.[idx]; if (!m) return;
+      let lastAi = -1; for (let i = br.messages.length - 1; i >= 0; i--) { if (br.messages[i]?.role === 'assistant' && br.messages[i].kind !== 'easter') { lastAi = i; break; } }
+      const tid = m.turnId, sameTurnLeft = tid ? br.messages.some((x, i) => i !== idx && x?.turnId === tid) : false;
+      const rec = (idx === lastAi && tid && !sameTurnLeft) ? br.storySnapshots?.[tid] : null;
+      const st = P17.getStoryState(P17.resolveOnlineOwner(cid, br), cid);
+      if (rec && st && _hashState(_readStateSnap(st)) !== _hashState(rec.preState)) {
+        AIRP.ui.openModal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>删除末尾回复气泡</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+          <div class="glass-card"><div class="g-row col"><div class="g-sub">这一轮是当前末尾回复，且生成后认知/档案有变动。是否一并退回它之前的状态？</div></div></div>
+          <div style="display:flex;gap:7px;"><button class="btn ghost" style="flex:1;" onclick="AIRP.p19._execChatDelMsg(${idx},false)">仅删气泡</button><button class="btn danger" style="flex:1;" onclick="AIRP.p19._execChatDelMsg(${idx},true)">删除并退回状态</button></div>`);
+        return;
+      }
+      _prevChatDelMsg(idx); if (br) { P19.pruneSnapshots('online', br); AIRP.save(); }
+    };
+    P19._execChatDelMsg = (idx, rollback) => {
+      const cid = AIRP.runtime.activeChatCharId, br = AIRP.chat.getBranch(cid), m = br.messages[idx];
+      const rec = m?.turnId ? br.storySnapshots?.[m.turnId] : null;
+      if (rollback && rec?.preState) { const st = P17.getStoryState(P17.resolveOnlineOwner(cid, br), cid); if (st) _writeStateSnap(st, rec.preState); }
+      AIRP.ui.closeModal(); _prevChatDelMsg(idx); P19.pruneSnapshots('online', br); AIRP.save();
+      if (rollback) showToast('已删除并退回认知与档案');
+    };
+    AIRP.chat.delFrom = function(idx) {
+      const cid = AIRP.runtime?.activeChatCharId, br = cid ? this.getBranch(cid) : null; if (!br) return;
+      const cnt = br.messages.length - idx; if (cnt <= 0) return;
+      const firstSnap = _findFirstSnapFromIndex('online', br, idx);
+      AIRP.ui.openModal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="color:#ff6961;">删除此条及下方 ${cnt} 条</b><button class="icon-pill-btn" onclick="AIRP.ui.closeModal()">取消</button></div>
+        <div class="glass-card"><div class="g-row col"><div class="g-sub">将删除此条到末尾的全部消息并调整总结指针。</div></div>${firstSnap?`<div class="g-row"><span class="g-label" style="font-size:12.5px;">同时退回此处之前的认知与档案</span><label class="switch"><input type="checkbox" id="p19OnRbChk" checked><span class="slider"></span></label></div>`:''}</div>
+        <button class="btn danger" onclick="AIRP.p19._execChatDelFrom(${idx})">确认删除</button>`);
+    };
+    P19._execChatDelFrom = idx => {
+      const cid = AIRP.runtime.activeChatCharId, br = AIRP.chat.getBranch(cid);
+      const firstSnap = Boolean(document.getElementById('p19OnRbChk')?.checked) ? _findFirstSnapFromIndex('online', br, idx) : null;
+      if (firstSnap) { const st = P17.getStoryState(P17.resolveOnlineOwner(cid, br), cid); if (st) _writeStateSnap(st, firstSnap.snap); }
+      br.messages.splice(idx); br.summarizedCount = Math.min(br.summarizedCount || 0, br.messages.length);
+      P19.pruneSnapshots('online', br); AIRP.save(); AIRP.ui.closeModal(); AIRP.chat.renderBranchBar(); AIRP.chat.renderMessages();
+      showToast(firstSnap ? '已删除并退回认知与档案' : '已删除含下文');
+    };
+    const _prevChatBatchDel = AIRP.chat.batchDel.bind(AIRP.chat);
+    AIRP.chat.batchDel = function() { const cid = this.runtime ? null : AIRP.runtime?.activeChatCharId, br = cid ? this.getBranch(cid) : null; _prevChatBatchDel(); if (br) { P19.pruneSnapshots('online', br); AIRP.save(); } };
+    const _prevChatRenderMsgs = AIRP.chat.renderMessages.bind(AIRP.chat);
+    AIRP.chat.renderMessages = function(preserveScroll = false) {
+      _prevChatRenderMsgs(preserveScroll);
+      const box = document.getElementById('chatMessages'), cid = AIRP.runtime?.activeChatCharId; if (!box || !cid) return;
+      const br = this.getBranch(cid), snaps = br?.storySnapshots; if (!snaps) return;
+      const msgs = br.messages || [], lastIdxByTid = new Map();
+      for (let i = 0; i < msgs.length; i++) { const m = msgs[i]; if (m?.role === 'assistant' && m.kind !== 'easter' && m.turnId) lastIdxByTid.set(m.turnId, i); }
+      lastIdxByTid.forEach((lastIdx, tid) => {
+        const rec = snaps[tid]; if (!rec) return;
+        const line = box.querySelector(`.msg-line[data-msg-idx="${lastIdx}"] .msg-body`); if (!line || line.querySelector('.p19-bar')) return;
+        const curIdx = br.turnSwipes?.[tid]?.index || 0, vid = msgs[lastIdx]?.p19Vid || rec.idxToVid?.[curIdx], verRec = vid ? rec.vers?.[vid] : null;
+        if (!verRec) return;
+        const html = P19._buildBarHTML('online', cid, br.id, tid, vid, verRec); if (!html) return;
+        const rr = line.querySelector('.quick-reroll-bar, .swipe-bar');
+        if (rr) rr.insertAdjacentHTML('beforebegin', html); else line.insertAdjacentHTML('beforeend', html);
+      });
+    };
+    const _prevChatSet = AIRP.chat.openSettings.bind(AIRP.chat);
+    AIRP.chat.openSettings = function() { _prevChatSet(); _mountSettingsCard(document.getElementById('chatSettingsView'), 'online'); };
+  }
+
+  // ==================== 6. 挂接线下分叉 / 记忆删除进回收站 / 设置与记忆入口 ====================
+  if (AIRP.p17ui?._execForkSlot) {
+    const _prevExecFork = AIRP.p17ui._execForkSlot.bind(AIRP.p17ui);
+    AIRP.p17ui._execForkSlot = function(idx) {
+      const cid = AIRP.offline?.charId, cur = cid ? AIRP.offline.getSlot(cid) : null;
+      const beforeIds = new Set(cid ? AIRP.offline.ensureSlots(cid).slots.map(s => s.id) : []);
+      _prevExecFork(idx);
+      const ns = cid ? AIRP.offline.ensureSlots(cid).slots.find(s => !beforeIds.has(s.id)) : null; if (!cur || !ns) return;
+      if (ns.linkMode === 'standalone' && ns.storyState) {
+        const snap = _findStateAtIndex('offline', cur, idx);
+        if (snap) { _writeStateSnap(ns.storyState, snap); showToast(`已继承第 #${idx + 1} 层当时的认知与档案`); }
+      }
+      const alive = new Set((ns.messages || []).map(m => m?.p19Mid).filter(Boolean));
+      ns.storySnapshots = {}; alive.forEach(k => { if (cur.storySnapshots?.[k]) ns.storySnapshots[k] = _clone(cur.storySnapshots[k]); });
+      AIRP.save();
+    };
+  }
+  if (AIRP.memory) {
+    AIRP.memory.del = function(id) {
+      const target = (AIRP.ws?.memories || []).find(x => x.id === id);
+      if (target) P19.trash.pushMemory(target, AIRP.ws);
+      AIRP.ws.memories = (AIRP.ws.memories || []).filter(x => x.id !== id);
+      AIRP.save(); this.render();
+      showToast('已移入回收站（7天内可恢复）');
+    };
+    const _prevMemRender = AIRP.memory.render?.bind(AIRP.memory);
+    if (_prevMemRender) {
+      AIRP.memory.render = function() {
+        P19.trash.purgeExpired(AIRP.ws);
+        _prevMemRender();
+        if ((this.tab || 'list') !== 'list') return;
+        const box = document.getElementById('memoryContent'); if (!box || box.querySelector('#p19MemTrashPill')) return;
+        const tn = P19.trash.ensure(AIRP.ws).length;
+        const pillBar = box.querySelector('#p17MemFilterWrap .p17-pill-bar');
+        if (pillBar) {
+          pillBar.insertAdjacentHTML('beforeend', `<span class="p17-pill" id="p19MemTrashPill" onclick="AIRP.p19.openCleanupCenter('trash')">🗑️ 回收站${tn?`(${tn})`:''}</span>`);
+        }
+      };
+    }
+  }
+  if (AIRP.settingsApp?.render) {
+    const _prevSetRender = AIRP.settingsApp.render.bind(AIRP.settingsApp);
+    AIRP.settingsApp.render = function() {
+      _prevSetRender();
+      const box = document.getElementById('settingsContent'); if (!box || box.querySelector('#p19GlobalCleanSec')) return;
+      const g = P19.getGlobalStats(AIRP.ws);
+      const sec = document.createElement('div'); sec.id = 'p19GlobalCleanSec';
+      sec.innerHTML = `
+        <div class="section-title">存储瘦身与回收站</div>
+        <div class="glass-card"><div class="g-row" style="cursor:pointer;" onclick="AIRP.p19.openCleanupCenter('clean')">
+          <div style="min-width:0;flex:1;">
+            <div class="g-label">手机瘦身中心 & 误删回收站</div>
+            <div class="g-sub">快照 ${g.snapCount} 份 (${_fmtBytes(g.snapBytes)}) · 旧重Roll ${g.swipeCount} 个 · 回收站 ${g.trashCount} 条</div>
+          </div>
+          <span class="badge active-tag">管理 ›</span>
+        </div></div>`;
+      const anchor = [...box.querySelectorAll('.section-title')].find(t => t.textContent.includes('整机全量备份与恢复'));
+      if (anchor) anchor.parentElement.insertBefore(sec, anchor); else box.appendChild(sec);
+    };
+  }
+
+  // ==================== 7. 自动总结 1 轮缓冲（不抢跑最后一条未定稿 AI 回复） ====================
+  function _getFinalizedCutoff(msgs) {
+    let i = (msgs || []).length - 1;
+    while (i >= 0) { const m = msgs[i]; if (!m || m.kind === 'easter' || m.kind === 'offline_invite' || m.role === 'assistant') i--; else break; }
+    return i + 1;
+  }
+  if (AIRP.summaryEngine) {
+    const _prevSumOnline = AIRP.summaryEngine.summarizeOnline.bind(AIRP.summaryEngine);
+    AIRP.summaryEngine.summarizeOnline = async function(charId, forceSmall = false, forceBig = false) {
+      if (forceSmall || forceBig || P19.getCfg().autoSumBuffer === false) return _prevSumOnline(charId, forceSmall, forceBig);
+      const uid = AIRP.meta?.activeUserId, ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      const br = ch ? AIRP.chat.getBranch(charId, ws) : null;
+      if (!ch || !br || br.manualSummaryOnly || _lastGenFailedMap.get(`${uid}:${charId}`)) return;
+      const cfg = ws.chatConfig, api = AIRP.getSubApi(), cutoff = _getFinalizedCutoff(br.messages || []);
+      const start = Math.min(br.summarizedCount || 0, cutoff);
+      const uns = (br.messages || []).slice(start, cutoff).filter(m => m.kind !== 'easter' && m.kind !== 'offline_invite');
+      if (cfg.enableAutoSummary && uns.length >= (cfg.smallSummaryInterval || 10)) {
+        const taskInfo = { charId, charName: ch.name, channel: 'online', slotId: br.id, slotName: br.name, label: `${ch.name} · 线上(${br.name})小总结` };
+        if (!api?.apiKey) return this.recordFailure(taskInfo, '未配置主/副 API Key');
+        showToast('正在总结已定稿的线上记忆…');
+        try {
+          const tr = uns.map(m => `${m.role==='user'?AIRP.getActiveUser().name:ch.name}: ${AIRP.util.msgToPlain(m)}`).filter(Boolean).join('\n');
+          const txt = await this.callWithRetry(api, [{ role:'system', content:(ws.prompts.smallSummary || AIRP.DEFAULT_PROMPTS.smallSummary) + '\n（渠道：手机线上聊天）' }, { role:'user', content:tr }], 700, taskInfo);
+          if (!P17.findBranch(charId, br.id, ws)) return;
+          this._saveParsedSummary(ch, txt, { type:'small', channel:'online', onlineBranchId:br.id, slotName:br.name });
+          br.summarizedCount = Math.max(br.summarizedCount || 0, cutoff);
+          this.clearMatchingFailure(charId, 'online', br.id);
+          if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+          showToast('线上小总结已完成');
+        } catch (e) { this.recordFailure(taskInfo, e.message); return; }
+      }
+      const pend = (ws.memories || []).filter(m => { if (m.charId !== charId || m.type !== 'small' || m.merged || !m.enabled) return false; const mo = P17.getMemOwner(m, ws); return mo.ownerType === 'branch' && mo.branchId === br.id; });
+      if (cfg.enableAutoSummary && pend.length >= (cfg.bigSummaryInterval || 4)) {
+        const bigInfo = { charId, charName: ch.name, channel: 'online', slotId: br.id, slotName: br.name, label: `${ch.name} · 线上(${br.name})大总结` };
+        if (!api?.apiKey) return this.recordFailure(bigInfo, '未配置主/副 API Key');
+        showToast('正在合并长期大总结…');
+        try {
+          const comb = pend.sort((a,b)=>(a.seq||0)-(b.seq||0)).map((m,i)=>`阶段${i+1}: ${m.content}`).join('\n\n');
+          const txt = await this.callWithRetry(api, [{ role:'system', content:ws.prompts.bigSummary || AIRP.DEFAULT_PROMPTS.bigSummary }, { role:'user', content:comb }], 900, bigInfo);
+          if (!P17.findBranch(charId, br.id, ws)) return;
+          this._saveParsedSummary(ch, txt, { type:'big', channel:'online', onlineBranchId:br.id, slotName:br.name });
+          pend.forEach(m => { m.merged = true; m.enabled = false; });
+          if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+          showToast('已合并为长期大总结');
+        } catch (e) { this.recordFailure(bigInfo, e.message); }
+      }
+    };
+    const _prevSumOffline = AIRP.summaryEngine.summarizeOffline.bind(AIRP.summaryEngine);
+    AIRP.summaryEngine.summarizeOffline = async function(charId, slotId = null, forceSmall = false, forceBig = false) {
+      if (forceSmall || forceBig || P19.getCfg().autoSumBuffer === false) return _prevSumOffline(charId, slotId, forceSmall, forceBig);
+      const uid = AIRP.meta?.activeUserId, ws = AIRP.ws, ch = ws?.characters?.find(c => c.id === charId);
+      const sl = slotId ? P17.findSlot(charId, slotId, ws) : AIRP.offline.getSlot(charId, ws);
+      if (!ch || !sl || sl.manualSummaryOnly || _lastGenFailedMap.get(`${uid}:${charId}:${sl.id}`)) return;
+      const cfg = AIRP.offline.getCfg(charId, ws), linked = AIRP.offline.resolveLinkedOnlineBranch(charId, sl, ws), api = AIRP.getSubApi();
+      const interval = Math.max(2, parseInt(cfg.summaryInterval, 10) || 6), cutoff = _getFinalizedCutoff(sl.messages || []);
+      const start = Math.min(sl.summarizedCount || 0, cutoff), uns = (sl.messages || []).slice(start, cutoff);
+      if (cfg.enableAutoSummary && uns.length >= interval) {
+        const taskInfo = { charId, charName: ch.name, channel: 'offline', slotId: sl.id, slotName: sl.name, label: `${ch.name} · 线下(${sl.name})小总结` };
+        if (!api?.apiKey) return this.recordFailure(taskInfo, '未配置主/副 API Key');
+        showToast('正在总结已定稿的线下剧情…');
+        try {
+          const tr = uns.map(m => `${m.role==='user'?AIRP.getActiveUser().name:ch.name}: ${(m.swipes?.[m.swipeIndex||0]?.content || m.content || '').replace(/<[^>]+>/g,'')}`).join('\n');
+          const txt = await this.callWithRetry(api, [{ role:'system', content:(ws.prompts.smallSummary || AIRP.DEFAULT_PROMPTS.smallSummary) + '\n（渠道：线下当面互动）' }, { role:'user', content:tr }], 750, taskInfo);
+          if (!P17.findSlot(charId, sl.id, ws)) return;
+          this._saveParsedSummary(ch, txt, { type:'small', channel:'offline', offlineSlotId:sl.id, onlineBranchId:linked?.id||'', slotName:sl.name });
+          sl.summarizedCount = Math.max(sl.summarizedCount || 0, cutoff);
+          this.clearMatchingFailure(charId, 'offline', sl.id);
+          if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+          showToast('线下小总结已完成');
+        } catch (e) { this.recordFailure(taskInfo, e.message); return; }
+      }
+      const owner = P17.resolveOfflineOwner(charId, sl, ws);
+      const pend = (ws.memories || []).filter(m => {
+        if (m.charId !== charId || m.type !== 'small' || m.merged || !m.enabled) return false;
+        const mo = P17.getMemOwner(m, ws);
+        return owner.ownerType === 'offline_slot' ? (mo.ownerType === 'offline_slot' && mo.slotId === owner.slotId) : (mo.ownerType === 'branch' && mo.branchId === owner.branchId && (m.origin === 'offline' || m.source === 'offline') && m.slotId === sl.id);
+      });
+      if (cfg.enableAutoSummary && pend.length >= (cfg.bigSummaryInterval || 4)) {
+        const bigInfo = { charId, charName: ch.name, channel: 'offline', slotId: sl.id, slotName: sl.name, label: `${ch.name} · 线下(${sl.name})大总结` };
+        if (!api?.apiKey) return this.recordFailure(bigInfo, '未配置主/副 API Key');
+        showToast('正在合并线下大总结…');
+        try {
+          const comb = pend.sort((a,b)=>(a.seq||0)-(b.seq||0)).map((m,i)=>`阶段${i+1}: ${m.content}`).join('\n\n');
+          const txt = await this.callWithRetry(api, [{ role:'system', content:ws.prompts.bigSummary || AIRP.DEFAULT_PROMPTS.bigSummary }, { role:'user', content:comb }], 900, bigInfo);
+          if (!P17.findSlot(charId, sl.id, ws)) return;
+          this._saveParsedSummary(ch, txt, { type:'big', channel:'offline', offlineSlotId:sl.id, onlineBranchId:linked?.id||'', slotName:sl.name });
+          pend.forEach(m => { m.merged = true; m.enabled = false; });
+          if (AIRP.meta?.activeUserId === uid) AIRP.save(); else AIRP.db?.put?.('workspaces', uid, ws);
+          showToast('已合并线下大总结');
+        } catch (e) { this.recordFailure(bigInfo, e.message); }
+      }
+    };
+  }
+
+  const bootP19 = () => P19.migrateSlimExisting(AIRP.ws);
+  if (AIRP.ws) bootP19(); else document.addEventListener('airp:ready', bootP19, { once: true });
+  console.log('V2 积木 19【轻量优化版：7/5轮快照 · 标签精简 · A/B双清理与回收站 · 流式提速】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 19 结束 ==================== -->
 </body>
 </html>
