@@ -23859,5 +23859,1282 @@ del_habit: 不再适用的旧习惯关键词
 })();
 </script>
 <!-- ==================== 2.0 积木 22 补丁结束 ==================== -->
+<!-- ==================== 2.0 积木 23A【重写版：真多级返回防跳桌面防卡顿 · 全局去黑条 · 线下防晃与分角色排版 · 下滑自动收档位栏】（替换旧版 23A，粘贴在 积木 22 补丁后、</body> 正上方） ==================== -->
+<style id="v2-patch23a-style">
+  /* 1. 全屏大视野：隐藏模拟状态栏，清掉全站 App 顶部 52px 死留白，仅保留刘海安全缝 */
+  html.p23-fullscreen #v13SysBar,
+  html.p23-fullscreen .v13-old-sb-spacer,
+  html.p23-fullscreen .v13-old-sb-hidden {
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  html.p23-fullscreen .app-view {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+  }
+  html.p23-fullscreen #islandNotifHost {
+    top: max(6px, env(safe-area-inset-top, 0px)) !important;
+  }
+
+  /* 2. 彻底锁死横向微晃 + 线下 user/char 严格同线对齐 */
+  #offStream, #chatMessages {
+    overflow-x: hidden !important;
+    overscroll-behavior-x: none;
+  }
+  #app-offline.off-room-active .off-card,
+  #app-offline.off-room-active .off-card.user,
+  #app-offline.off-room-active .off-card.assistant {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 3. 线下二层档位栏下滑自动收起动画 */
+  #app-offline.off-room-active #offSlotBar {
+    transition: max-height .22s ease, opacity .18s ease, padding .22s ease, border-width .22s ease;
+    max-height: 64px;
+    overflow: hidden;
+  }
+  #app-offline.off-room-active.p23-slot-hidden #offSlotBar {
+    max-height: 0 !important;
+    opacity: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    border-bottom-width: 0 !important;
+    pointer-events: none !important;
+  }
+
+  /* 4. 线下分对象排版小卡片 */
+  .p23-typo-box {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.045);
+    border: 1px solid rgba(255,255,255,.10);
+  }
+</style>
+<style id="p23-off-typo-css"></style>
+
+<script id="v2-patch23a-module">
+(function initV2Patch23A() {
+  const _clamp = (n, min, max, fb) => {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : fb;
+  };
+  const _getOffFonts = () => {
+    if (typeof OFF_FONTS !== 'undefined' && OFF_FONTS) return OFF_FONTS;
+    return {
+      serif: { label: '书卷宋体', css: '"Songti SC","Noto Serif SC",STSong,SimSun,serif' },
+      sans:  { label: '清朗黑体', css: '"PingFang SC","Noto Sans SC",-apple-system,sans-serif' },
+      kai:   { label: '文艺楷体', css: '"Kaiti SC",STKaiti,KaiTi,serif' },
+      round: { label: '柔和圆体', css: '"Yuanti SC","PingFang SC",sans-serif' },
+      mono:  { label: '打字机等宽', css: 'ui-monospace,SFMono-Regular,Menlo,monospace' }
+    };
+  };
+  const _fontCss = key => {
+    const map = _getOffFonts();
+    return map[key]?.css || map.serif?.css || 'serif';
+  };
+
+  // ==================== 1. 全局全屏模式（去掉顶部 52px 黑条，保留灵动岛来信提醒） ====================
+  function _isHideSysBar() {
+    return AIRP.meta ? AIRP.meta.p23HideSysBar !== false : true;
+  }
+  function _applyFullscreenMode() {
+    document.documentElement.classList.toggle('p23-fullscreen', _isHideSysBar());
+  }
+  _applyFullscreenMode();
+
+  function _injectSysBarSwitch() {
+    const card = document.getElementById('p21ThemeWpCard');
+    const body = card?.querySelector('.p21-fold-body');
+    if (!body || body.querySelector('#p23HideSysBarRow')) return;
+    const on = _isHideSysBar();
+    const row = document.createElement('div');
+    row.id = 'p23HideSysBarRow';
+    row.className = 'g-row';
+    row.innerHTML = `
+      <div>
+        <div class="g-label" style="font-size:12.5px;">全屏隐藏顶部模拟状态栏</div>
+        <div class="g-sub">去掉顶栏黑区释放空间；来消息时灵动岛仍会临时飘出</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" ${on ? 'checked' : ''} onchange="AIRP.p23.setHideSysBar(this.checked)">
+        <span class="slider"></span>
+      </label>`;
+    const firstRow = body.querySelector('.g-row');
+    if (firstRow) firstRow.insertAdjacentElement('beforebegin', row);
+    else body.appendChild(row);
+  }
+
+  // ==================== 2. 重写：真多级返回栈（零布局测量、不跳级、不卡顿） ====================
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch {}
+
+  let _canPush = true;
+  let _handlingPop = false;
+  let _trimming = false;
+  let _trimTimer = null;
+  let _syncTimer = null;
+  let _lastPopAt = 0;
+
+  try {
+    if (!history.state || typeof history.state.p23d !== 'number') {
+      history.replaceState({ p23Base: true, p23d: 0 }, '');
+    }
+  } catch {
+    _canPush = false;
+  }
+
+  function _getOpenLightbox() {
+    return document.querySelector('#lightbox.open, #imgLightbox.open, .img-lightbox.open, .lightbox.open');
+  }
+
+  function _getOverlayCount() {
+    let n = 0;
+    if (AIRP.p21Crop?._state) n++;
+    if (document.getElementById('p21ZoomOverlay')?.classList.contains('open')) n++;
+    if (document.getElementById('p23ComposerMask')?.classList.contains('open')) n++;
+    if (_getOpenLightbox()) n++;
+    if (document.getElementById('editorModal')?.classList.contains('open')) n++;
+    if (document.getElementById('commonModal')?.classList.contains('open')) n++;
+    return n;
+  }
+
+  function _getActiveAppDepth() {
+    const app = document.querySelector('.app-view.active');
+    if (!app) return 0;
+    const id = app.id.replace(/^app-/, '');
+    if (id === 'chat') {
+      const sub = AIRP.runtime?.chatSubView || 'list';
+      if (sub === 'theme') return 4;
+      if (sub === 'settings') return (AIRP.p20?.curPage?.online && AIRP.p20.curPage.online !== 'home') ? 4 : 3;
+      if (sub === 'room') return 2;
+      return 1;
+    }
+    if (id === 'offline') {
+      const sub = AIRP.offline?.subView || 'list';
+      if (sub === 'settings') return (AIRP.p20?.curPage?.offline && AIRP.p20.curPage.offline !== 'home') ? 4 : 3;
+      if (sub === 'room') return 2;
+      return 1;
+    }
+    if (id === 'trash') return (AIRP.trashApp?.subView && AIRP.trashApp.subView !== 'home') ? 2 : 1;
+    if (id === 'char') return (AIRP.char?.subView && AIRP.char.subView !== 'list') ? 2 : 1;
+    if (id === 'preset') return (AIRP.preset?.subView && AIRP.preset.subView !== 'list') ? 2 : 1;
+    if (id === 'world') return (AIRP.world?.subView && AIRP.world.subView !== 'list') ? 2 : 1;
+    if (id === 'regex') return (AIRP.regex?.subView && AIRP.regex.subView !== 'list') ? 2 : 1;
+    if (id === 'memory') return (AIRP.memory?.tab && AIRP.memory.tab !== 'list') ? 2 : 1;
+
+    // 其他内置或自建 App：若左上角按钮写的是“返回/列表/目录”而非“主页”，视为二级页
+    const leftBtn = app.querySelector('.nav-bar .nav-left button');
+    const txt = (leftBtn?.textContent || '').trim();
+    if (txt && !txt.includes('主页') && /(返回|列表|目录|上一)/.test(txt)) return 2;
+    return 1;
+  }
+
+  function _getUiDepth() {
+    return _getActiveAppDepth() + _getOverlayCount();
+  }
+
+  function _triggerBtnSafe(btn) {
+    if (!btn) return false;
+    // 直接执行 onclick，绕开 21A 防点穿补丁对 click 事件的 650ms 拦截
+    if (typeof btn.onclick === 'function') { btn.onclick(); return true; }
+    btn.click();
+    return true;
+  }
+
+  function _stepBackOnce() {
+    // 1. 最顶层覆盖层（一次只关最上面一个）
+    if (AIRP.p21Crop?._state) { AIRP.p21Crop.close(); return; }
+    if (document.getElementById('p21ZoomOverlay')?.classList.contains('open')) { AIRP.p21Bg?.closeZoom?.(); return; }
+    if (document.getElementById('p23ComposerMask')?.classList.contains('open')) { AIRP.p23Comp?.close?.(); return; }
+    const lb = _getOpenLightbox();
+    if (lb) { lb.classList.remove('open'); lb.style.display = ''; return; }
+    const ed = document.getElementById('editorModal');
+    if (ed?.classList.contains('open')) {
+      const btn = ed.querySelector('[onclick*="close"], .modal-close, .icon-pill-btn');
+      if (!_triggerBtnSafe(btn)) ed.classList.remove('open');
+      return;
+    }
+    const cm = document.getElementById('commonModal');
+    if (cm?.classList.contains('open')) {
+      if (AIRP.ui?.closeModal) AIRP.ui.closeModal(); else cm.classList.remove('open');
+      return;
+    }
+
+    // 2. 当前活跃 App 内逐级返回
+    const app = document.querySelector('.app-view.active');
+    if (!app) return;
+    const id = app.id.replace(/^app-/, '');
+    if (id === 'chat' && AIRP.chat?.back) { AIRP.chat.back(); return; }
+    if (id === 'offline' && AIRP.offline?.back) { AIRP.offline.back(); return; }
+    if (id === 'trash' && AIRP.trashApp?.back) { AIRP.trashApp.back(); return; }
+    if (id === 'char' && AIRP.char?.back) { AIRP.char.back(); return; }
+    if (id === 'preset') {
+      if (AIRP.preset?.back) AIRP.preset.back();
+      else if (AIRP.preset && AIRP.preset.subView !== 'list') { AIRP.preset.subView = 'list'; AIRP.preset.viewingId = null; AIRP.preset.render?.(); }
+      else window.goHome?.();
+      return;
+    }
+    if (id === 'world') {
+      if (AIRP.world?.back) AIRP.world.back();
+      else if (!_triggerBtnSafe(app.querySelector('.nav-bar .nav-left button'))) window.goHome?.();
+      return;
+    }
+    if (id === 'regex') {
+      if (AIRP.regex?.back) AIRP.regex.back();
+      else if (!_triggerBtnSafe(app.querySelector('.nav-bar .nav-left button'))) window.goHome?.();
+      return;
+    }
+    if (id === 'memory') {
+      if (AIRP.memory?.back) AIRP.memory.back();
+      else if (AIRP.memory && AIRP.memory.tab && AIRP.memory.tab !== 'list') { AIRP.memory.tab = 'list'; AIRP.memory.render?.(); }
+      else window.goHome?.();
+      return;
+    }
+    const leftBtn = app.querySelector('.nav-bar .nav-left button');
+    if (!_triggerBtnSafe(leftBtn)) window.goHome?.();
+  }
+
+  function _trimToDesktop() {
+    if (!_canPush || _trimming) return;
+    const d = Number(history.state?.p23d || 0);
+    if (d <= 0) return;
+    _trimming = true;
+    clearTimeout(_trimTimer);
+    _trimTimer = setTimeout(() => { _trimming = false; }, 450);
+    try { history.go(-d); }
+    catch { _trimming = false; }
+  }
+
+  function _syncForwardDepth() {
+    if (!_canPush || _handlingPop || _trimming) return;
+    const uiD = Math.min(8, _getUiDepth());
+    const histD = Number(history.state?.p23d || 0);
+    if (uiD > histD) {
+      for (let d = histD + 1; d <= uiD; d++) {
+        try { history.pushState({ p23Nav: true, p23d: d }, ''); }
+        catch { _canPush = false; break; }
+      }
+    } else if (uiD === 0 && histD > 0) {
+      _trimToDesktop();
+    }
+  }
+
+  function _scheduleSync(delay = 30) {
+    clearTimeout(_syncTimer);
+    _syncTimer = setTimeout(_syncForwardDepth, delay);
+  }
+
+  window.addEventListener('popstate', ev => {
+    if (_trimming) {
+      _trimming = false;
+      clearTimeout(_trimTimer);
+      // 若清理回桌面途中用户已点进新 App，补上对应层数
+      if (_getUiDepth() > 0) _scheduleSync(20);
+      return;
+    }
+    const now = Date.now();
+    if (_handlingPop || now - _lastPopAt < 120) return;
+    if (_getUiDepth() <= 0) return;
+
+    _lastPopAt = now;
+    _handlingPop = true;
+    try { _stepBackOnce(); }
+    catch (e) { console.warn('P23 back step:', e); }
+    finally { _handlingPop = false; }
+
+    const uiAfter = _getUiDepth();
+    const curHistD = Number(ev.state?.p23d ?? history.state?.p23d ?? 0);
+    if (uiAfter === 0 && curHistD > 0 && _canPush) {
+      _trimToDesktop();
+    } else if (uiAfter > 0 && curHistD <= 0 && _canPush) {
+      // 罕见兜底：若历史栈提前见底但界面仍在 App 里，立刻同步补 1 层防误退应用
+      try { history.pushState({ p23Nav: true, p23d: 1 }, ''); } catch {}
+    }
+  });
+
+  // 仅在关键路由与轻量化冒泡点击后同步深度，不做任何全页样式测量
+  if (typeof window.openApp === 'function') {
+    const _prevOpen = window.openApp;
+    window.openApp = function(...args) {
+      const r = _prevOpen.apply(this, args);
+      _scheduleSync(20);
+      setTimeout(_injectSysBarSwitch, 90);
+      return r;
+    };
+  }
+  if (typeof window.goHome === 'function') {
+    const _prevHome = window.goHome;
+    window.goHome = function(...args) {
+      const r = _prevHome.apply(this, args);
+      if (!_handlingPop) _scheduleSync(20);
+      return r;
+    };
+  }
+  if (AIRP.ui?.openModal) {
+    const _prevOM = AIRP.ui.openModal.bind(AIRP.ui);
+    AIRP.ui.openModal = function(...args) { const r = _prevOM(...args); _scheduleSync(15); return r; };
+  }
+  if (AIRP.ui?.closeModal) {
+    const _prevCM = AIRP.ui.closeModal.bind(AIRP.ui);
+    AIRP.ui.closeModal = function(...args) { const r = _prevCM(...args); if (!_handlingPop) _scheduleSync(30); return r; };
+  }
+  if (AIRP.p20?.showPage) {
+    const _prevShowPg = AIRP.p20.showPage.bind(AIRP.p20);
+    AIRP.p20.showPage = function(...args) { const r = _prevShowPg(...args); if (!_handlingPop) _scheduleSync(15); return r; };
+  }
+  // 冒泡阶段轻量同步（此时 onclick 已跑完，且仍在用户点击激活窗口内）
+  document.addEventListener('click', () => {
+    if (!_handlingPop) _scheduleSync(35);
+  }, false);
+
+  // ==================== 3. 线下字体/字号/行距「全体 / 仅角色 / 仅我」统一+分设 ====================
+  function _resolveRoleTypo(cfg, role) {
+    const allF = cfg.fontFamily || 'serif';
+    const allS = _clamp(cfg.fontSize, 11.5, 22, 15);
+    const allL = _clamp(cfg.lineHeight, 1.35, 2.3, 1.78);
+    if (role === 'char') {
+      return {
+        fontKey: cfg.charFontFamily || allF,
+        fontCss: _fontCss(cfg.charFontFamily || allF),
+        size: cfg.charFontSize ? _clamp(cfg.charFontSize, 11.5, 22, allS) : allS,
+        lh: cfg.charLineHeight ? _clamp(cfg.charLineHeight, 1.35, 2.3, allL) : allL,
+        custom: Boolean(cfg.charFontFamily || cfg.charFontSize || cfg.charLineHeight)
+      };
+    }
+    if (role === 'user') {
+      return {
+        fontKey: cfg.userFontFamily || allF,
+        fontCss: _fontCss(cfg.userFontFamily || allF),
+        size: cfg.userFontSize ? _clamp(cfg.userFontSize, 11.5, 22, allS) : allS,
+        lh: cfg.userLineHeight ? _clamp(cfg.userLineHeight, 1.35, 2.3, allL) : allL,
+        custom: Boolean(cfg.userFontFamily || cfg.userFontSize || cfg.userLineHeight)
+      };
+    }
+    return { fontKey: allF, fontCss: _fontCss(allF), size: allS, lh: allL, custom: false };
+  }
+
+  function _applyOffTypoCSS(active) {
+    const cssEl = document.getElementById('p23-off-typo-css');
+    if (!cssEl) return;
+    if (!active || !AIRP.offline?.charId) { cssEl.textContent = ''; return; }
+    const cfg = AIRP.offline.getCfg(AIRP.offline.charId);
+    const cT = _resolveRoleTypo(cfg, 'char');
+    const uT = _resolveRoleTypo(cfg, 'user');
+    cssEl.textContent = `
+      #app-offline.off-room-active .off-card.assistant .off-card-body,
+      #app-offline.off-room-active .off-card.assistant .off-card-body p,
+      #app-offline.off-room-active .off-card.assistant .off-card-body .bi-main {
+        font-family: ${cT.fontCss} !important;
+        font-size: ${cT.size}px !important;
+        line-height: ${cT.lh} !important;
+      }
+      #app-offline.off-room-active .off-card.user .off-card-body,
+      #app-offline.off-room-active .off-card.user .off-card-body p,
+      #app-offline.off-room-active .off-card.user .off-card-body .bi-main {
+        font-family: ${uT.fontCss} !important;
+        font-size: ${uT.size}px !important;
+        line-height: ${uT.lh} !important;
+      }
+      #app-offline.off-room-active .off-card.assistant .bi-trans {
+        font-family: ${cT.fontCss} !important;
+        font-size: ${Math.max(11, +(cT.size * 0.9).toFixed(1))}px !important;
+      }
+      #app-offline.off-room-active .off-card.user .bi-trans {
+        font-family: ${uT.fontCss} !important;
+        font-size: ${Math.max(11, +(uT.size * 0.9).toFixed(1))}px !important;
+      }
+    `;
+  }
+
+  function _syncPreviewTypo() {
+    const cid = AIRP.offline?.charId; if (!cid) return;
+    const demo = document.querySelector('#offSettingsView .p22-off-demo-card');
+    if (!demo) return;
+    const cfg = AIRP.offline.getCfg(cid);
+    const t = _resolveRoleTypo(cfg, P23.typoTarget);
+    demo.style.fontFamily = t.fontCss;
+    demo.style.fontSize = Math.min(18, t.size) + 'px';
+    demo.style.lineHeight = String(t.lh);
+  }
+
+  function _buildOffExtraUI(cid) {
+    const cfg = AIRP.offline.getCfg(cid);
+    const target = P23.typoTarget || 'all';
+    const fonts = _getOffFonts();
+    const t = _resolveRoleTypo(cfg, target);
+    const hasCustomAny = Boolean(cfg.charFontFamily || cfg.charFontSize || cfg.charLineHeight || cfg.userFontFamily || cfg.userFontSize || cfg.userLineHeight);
+    const fk = target === 'all' ? 'fontFamily' : (target === 'char' ? 'charFontFamily' : 'userFontFamily');
+    const sk = target === 'all' ? 'fontSize' : (target === 'char' ? 'charFontSize' : 'userFontSize');
+    const lk = target === 'all' ? 'lineHeight' : (target === 'char' ? 'charLineHeight' : 'userLineHeight');
+    const curFontVal = target === 'all' ? (cfg.fontFamily || 'serif') : (cfg[fk] || '');
+    const isInheritedSize = target !== 'all' && !cfg[sk];
+    const isInheritedLh = target !== 'all' && !cfg[lk];
+
+    return `
+      <div class="g-row">
+        <div>
+          <div class="g-label" style="font-size:12.5px;">下滑自动收起档位栏</div>
+          <div class="g-sub">往下读长文时隐藏二层档位条，上滑立刻浮出</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" ${cfg.autoHideSlotBar ? 'checked' : ''} onchange="AIRP.p23.setAutoHideSlot(this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="g-row col" style="padding-top:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;">
+          <span class="g-label" style="font-size:12.5px;">字体与字号调节对象</span>
+          <select class="g-select" style="width:auto;" onchange="AIRP.p23.setTypoTarget(this.value)">
+            <option value="all" ${target==='all'?'selected':''}>全体统一（默认）</option>
+            <option value="char" ${target==='char'?'selected':''}>仅角色（char）</option>
+            <option value="user" ${target==='user'?'selected':''}>仅我（user）</option>
+          </select>
+        </div>
+        <div class="p23-typo-box" style="width:100%;">
+          <div class="g-row" style="padding:4px 0;">
+            <span class="g-label" style="font-size:12px;">${target==='all'?'正文字体':(target==='char'?'角色字体':'我的字体')}</span>
+            <select class="g-select" style="width:auto;" onchange="AIRP.p23.setRoleTypo('${fk}',this.value)">
+              ${target!=='all'?`<option value="" ${!curFontVal?'selected':''}>跟随全体（${escapeHtml(fonts[cfg.fontFamily||'serif']?.label||'宋体')}）</option>`:''}
+              ${Object.entries(fonts).map(([k, v]) => `<option value="${k}" ${curFontVal===k?'selected':''}>${escapeHtml(v.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="g-row" style="padding:4px 0;">
+            <span class="g-label" style="font-size:12px;">字号 (<span id="p23FsL">${t.size}px${isInheritedSize?'·跟全体':''}</span>)</span>
+            <input type="range" min="12" max="20" step="0.5" value="${t.size}" oninput="AIRP.p23.setRoleTypo('${sk}',parseFloat(this.value),true)">
+          </div>
+          <div class="g-row" style="padding:4px 0;">
+            <span class="g-label" style="font-size:12px;">行距 (<span id="p23LhL">${t.lh}${isInheritedLh?'·跟全体':''}</span>)</span>
+            <input type="range" min="1.4" max="2.2" step="0.04" value="${t.lh}" oninput="AIRP.p23.setRoleTypo('${lk}',parseFloat(this.value),true)">
+          </div>
+          ${target !== 'all' && t.custom
+            ? `<button type="button" class="btn ghost sm" style="width:100%;margin-top:4px;" onclick="AIRP.p23.resetRoleTypo('${target}')">恢复${target==='char'?'角色':'我'}跟随全体</button>`
+            : (target === 'all' && hasCustomAny
+                ? `<button type="button" class="btn ghost sm" style="width:100%;margin-top:4px;" onclick="AIRP.p23.resetRoleTypo('both')">检测到单独覆盖 · 点此全部统一</button>`
+                : `<div class="g-sub" style="font-size:10.5px;margin-top:2px;">${target==='all'?'当前角色与我严格共用同一字体与字号，不会一大一小':'仅覆盖当前对象，未调项自动跟随全体'}</div>`)}
+        </div>
+      </div>`;
+  }
+
+  // ==================== 4. 线下滑读自动收起二层档位栏 ====================
+  let _slotScrollBound = false;
+  function _bindSlotAutoHide() {
+    if (_slotScrollBound) return;
+    const stream = document.getElementById('offStream');
+    if (!stream) return;
+    _slotScrollBound = true;
+    let lastTop = 0, lockUntil = 0;
+    stream.addEventListener('scroll', () => {
+      const app = document.getElementById('app-offline');
+      const cid = AIRP.offline?.charId;
+      if (!app || !cid || !app.classList.contains('off-room-active')) return;
+      const cfg = AIRP.offline.getCfg(cid);
+      if (!cfg?.autoHideSlotBar) { app.classList.remove('p23-slot-hidden'); return; }
+      const now = Date.now(), top = stream.scrollTop;
+      if (now < lockUntil) { lastTop = top; return; }
+      const delta = top - lastTop;
+      if (top <= 24) {
+        if (app.classList.contains('p23-slot-hidden')) { app.classList.remove('p23-slot-hidden'); lockUntil = now + 260; }
+      } else if (delta > 26 && top > 48) {
+        if (!app.classList.contains('p23-slot-hidden')) { app.classList.add('p23-slot-hidden'); lockUntil = now + 260; }
+      } else if (delta < -14) {
+        if (app.classList.contains('p23-slot-hidden')) { app.classList.remove('p23-slot-hidden'); lockUntil = now + 260; }
+      }
+      lastTop = top;
+    }, { passive: true });
+  }
+
+  // ==================== 5. 暴露控制器 & 挂接线下设置/主题 ====================
+  const P23 = AIRP.p23 = {
+    typoTarget: 'all',
+    syncBackDepth: () => _scheduleSync(15),
+    setHideSysBar(on) {
+      if (!AIRP.meta) return;
+      AIRP.meta.p23HideSysBar = Boolean(on);
+      _applyFullscreenMode();
+      AIRP.save?.();
+      showToast(on ? '已切换全屏大视野' : '已恢复模拟手机状态栏');
+    },
+    setAutoHideSlot(on) {
+      const cid = AIRP.offline?.charId; if (!cid) return;
+      AIRP.offline.getCfg(cid).autoHideSlotBar = Boolean(on);
+      AIRP.save();
+      if (!on) document.getElementById('app-offline')?.classList.remove('p23-slot-hidden');
+      showToast(on ? '已开启：下滑自动收起档位栏' : '已关闭：档位栏常驻显示');
+    },
+    setTypoTarget(t) {
+      this.typoTarget = ['char', 'user'].includes(t) ? t : 'all';
+      const cid = AIRP.offline?.charId, box = document.getElementById('p23OffExtraWrap');
+      if (cid && box) box.innerHTML = _buildOffExtraUI(cid);
+      _syncPreviewTypo();
+    },
+    setRoleTypo(key, val, isSlider = false) {
+      const cid = AIRP.offline?.charId; if (!cid) return;
+      const cfg = AIRP.offline.getCfg(cid);
+      cfg[key] = val;
+      AIRP.save();
+      if (isSlider) {
+        const fsL = document.getElementById('p23FsL'), lhL = document.getElementById('p23LhL');
+        const t = _resolveRoleTypo(cfg, this.typoTarget);
+        if (fsL) fsL.textContent = `${t.size}px`;
+        if (lhL) lhL.textContent = `${t.lh}`;
+      } else {
+        const box = document.getElementById('p23OffExtraWrap');
+        if (box) box.innerHTML = _buildOffExtraUI(cid);
+      }
+      _applyOffTypoCSS(AIRP.offline.subView === 'room');
+      AIRP.p21Bg?.paintOffPreview?.();
+      _syncPreviewTypo();
+    },
+    resetRoleTypo(who) {
+      const cid = AIRP.offline?.charId; if (!cid) return;
+      const cfg = AIRP.offline.getCfg(cid);
+      if (who === 'char' || who === 'both') { cfg.charFontFamily = ''; cfg.charFontSize = 0; cfg.charLineHeight = 0; }
+      if (who === 'user' || who === 'both') { cfg.userFontFamily = ''; cfg.userFontSize = 0; cfg.userLineHeight = 0; }
+      AIRP.save();
+      const box = document.getElementById('p23OffExtraWrap');
+      if (box) box.innerHTML = _buildOffExtraUI(cid);
+      _applyOffTypoCSS(AIRP.offline.subView === 'room');
+      _syncPreviewTypo();
+      showToast('已恢复全体统一排版');
+    }
+  };
+
+  if (AIRP.offline) {
+    const _prevTheme = AIRP.offline.applyRoomTheme?.bind(AIRP.offline);
+    if (_prevTheme) AIRP.offline.applyRoomTheme = function(active) {
+      _prevTheme(active);
+      _applyOffTypoCSS(active);
+      document.getElementById('app-offline')?.classList.remove('p23-slot-hidden');
+      if (active) _bindSlotAutoHide();
+    };
+    const _prevSet = AIRP.offline.openSettings?.bind(AIRP.offline);
+    if (_prevSet) AIRP.offline.openSettings = function() {
+      _prevSet();
+      const cid = this.charId, wrap = document.getElementById('p22OffDesignWrap');
+      if (!cid || !wrap) return;
+      let extra = document.getElementById('p23OffExtraWrap');
+      if (!extra) { extra = document.createElement('div'); extra.id = 'p23OffExtraWrap'; wrap.prepend(extra); }
+      extra.innerHTML = _buildOffExtraUI(cid);
+      const view = document.getElementById('offSettingsView');
+      if (view && !view.dataset.p23PreviewHook) {
+        view.dataset.p23PreviewHook = '1';
+        view.addEventListener('input', () => { AIRP.p21Bg?.paintOffPreview?.(); _syncPreviewTypo(); });
+        view.addEventListener('change', () => { AIRP.p21Bg?.paintOffPreview?.(); _syncPreviewTypo(); });
+      }
+      _syncPreviewTypo();
+    };
+  }
+  if (AIRP.p21Bg?.paintOffPreview) {
+    const _prevPaintOff = AIRP.p21Bg.paintOffPreview.bind(AIRP.p21Bg);
+    AIRP.p21Bg.paintOffPreview = function() { _prevPaintOff(); _syncPreviewTypo(); };
+  }
+
+  function _boot23A() {
+    _applyFullscreenMode();
+    _bindSlotAutoHide();
+    if (AIRP.offline?.subView === 'room' && AIRP.offline?.charId) _applyOffTypoCSS(true);
+    setTimeout(_injectSysBarSwitch, 120);
+  }
+  if (AIRP.ws) _boot23A(); else document.addEventListener('airp:ready', _boot23A, { once: true });
+  console.log('V2 积木 23A【重写版：真多级返回防跳桌面防卡顿 · 全局去黑条 · 线下防晃与分对象排版】加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 23A 结束 ==================== -->
+<!-- ==================== 2.0 积木 23B（稳定整合版）【紧凑顶栏恢复灵动岛 · 稳定草稿缓存联动回收站 · 防键盘吞框 · 线下浅色字色修复 · 思考底端收起与回底 · 纯正文复制】（替换旧版 23B 与 23补丁，粘贴在 积木 23A 后、</body> 正上方） ==================== -->
+<style id="v2-patch23b-style">
+  /* 1. 保留灵动岛与实时电量/时间，同时把原本 52px 大黑空压缩为紧凑 36px */
+  html:not(.p23-fullscreen) #v13SysBar {
+    display: flex !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    align-items: center !important;
+  }
+  html:not(.p23-fullscreen) #v13IslandSlot {
+    max-height: 24px !important;
+  }
+  html:not(.p23-fullscreen) .app-view {
+    padding-top: 36px !important;
+  }
+
+  /* 2. 彻底根治安卓 APK 弹键盘时底栏消失/无法输入：底栏改用纯半透明，不用毛玻璃滤镜 */
+  #app-chat.chat-immersive .chat-dock-wrap,
+  #app-offline.off-room-active .off-dock {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* 3. 悬浮「↓ 回底」与长文「⤢ 大框」轻巧按钮 */
+  .p23b-to-bot {
+    position: absolute; right: 14px; bottom: 84px; z-index: 26;
+    width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+    background: rgba(20,22,28,.78); color: #fff;
+    border: 1px solid rgba(255,255,255,.24);
+    box-shadow: 0 6px 18px rgba(0,0,0,.38);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700; line-height: 1;
+    opacity: 0; pointer-events: none; transform: translateY(8px) scale(.9);
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  .p23b-to-bot.show { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+  .p23b-to-bot:active { transform: scale(.9); }
+
+  .p23b-exp-pill {
+    position: absolute; right: 12px; bottom: 68px; z-index: 27;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    background: rgba(24,26,34,.84); color: #f5f5f7;
+    border: 1px solid rgba(255,255,255,.22);
+    box-shadow: 0 4px 14px rgba(0,0,0,.32);
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+    opacity: 0; pointer-events: none; transform: translateY(6px);
+    transition: opacity .16s ease, transform .16s ease;
+  }
+  .p23b-exp-pill.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .p23b-exp-pill:active { background: #fff; color: #000; }
+
+  /* 4. 半屏大框编辑器 */
+  .p23b-comp-mask {
+    position: fixed; inset: 0; z-index: 465; display: none;
+    background: rgba(5,6,10,.76);
+    flex-direction: column; justify-content: flex-end;
+  }
+  .p23b-comp-mask.open { display: flex; }
+  .p23b-comp-sheet {
+    width: 100%; max-width: 560px; margin: 0 auto;
+    height: 66vh; max-height: 560px; min-height: 260px;
+    background: rgba(20,21,27,.98); color: #f5f5f7;
+    border-top: 1px solid rgba(255,255,255,.16);
+    border-radius: 20px 20px 0 0;
+    padding: 12px 14px max(14px,env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 9px;
+    box-shadow: 0 -12px 40px rgba(0,0,0,.55);
+  }
+  .p23b-comp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .p23b-comp-ta {
+    flex: 1; width: 100%; resize: none; outline: none; border-radius: 14px;
+    padding: 11px 12px; font-size: 15px; line-height: 1.62; font-family: inherit;
+    background: rgba(255,255,255,.06); color: #f5f5f7;
+    border: 1px solid rgba(255,255,255,.14);
+  }
+  .p23b-comp-ta:focus { border-color: rgba(255,255,255,.32); background: rgba(255,255,255,.08); }
+  .p23b-comp-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+  /* 5. 长思考区半屏独立滚动 + 底部收起按钮 */
+  .cot-shell.open .cot-body {
+    max-height: 46vh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .p23b-cot-close-bar {
+    display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 6px;
+    border-top: 1px dashed rgba(128,128,128,.28);
+  }
+  .p23b-cot-close-btn {
+    padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+    background: rgba(128,128,128,.20); color: inherit; border: 1px solid rgba(128,128,128,.30);
+  }
+</style>
+
+<script id="v2-patch23b-module">
+(function initV2Patch23B() {
+  const _estBytes = AIRP.p21Util?._estBytes || (v => { try { return JSON.stringify(v || '').length * 2; } catch { return 0; } });
+  const _fmtBytes = AIRP.p21Util?._fmtBytes || (b => b < 1024 ? `${Math.round(b || 0)} B` : `${(b / 1024).toFixed(1)} KB`);
+  const _resolveImg = AIRP.p21Util?._resolveImg || (raw => {
+    const v = String(raw || '').trim();
+    if (!/^(https?:|data:image\/|blob:|idb:\/\/)/i.test(v)) return '';
+    try { return resolveAsset(v) || ''; } catch { return ''; }
+  });
+  const _clamp = (n, min, max, fb) => { const x = Number(n); return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : fb; };
+
+  // ==================== 1. 恢复灵动岛与实时电量/时间 + 紧凑 36px 顶栏 ====================
+  if (!AIRP.meta || !AIRP.meta._p23SysBarFixed || !AIRP.meta.p23HideSysBar) {
+    document.documentElement.classList.remove('p23-fullscreen');
+  }
+  function _syncSysBarVisible() {
+    const hide = Boolean(AIRP.meta && AIRP.meta.p23HideSysBar === true);
+    document.documentElement.classList.toggle('p23-fullscreen', hide);
+    const ck1 = document.querySelector('#p23HideSysBarRow input[type="checkbox"]');
+    if (ck1) ck1.checked = hide;
+    const ck2 = document.getElementById('p23FixHideSysBarCk');
+    if (ck2) ck2.checked = hide;
+    if (!hide) { AIRP.sysBar?.mount?.(); AIRP.sysBar?.render?.(); }
+  }
+  if (AIRP.p23) {
+    AIRP.p23.setHideSysBar = function(on) {
+      if (!AIRP.meta) return;
+      AIRP.meta._p23SysBarFixed = true;
+      AIRP.meta.p23HideSysBar = Boolean(on);
+      _syncSysBarVisible();
+      AIRP.save?.();
+      showToast(on ? '已隐藏顶部模拟状态栏（网页端省空间）' : '已恢复灵动岛与实时电量/时间');
+    };
+  }
+  function _enhanceSettingsSysBarCard() {
+    const box = document.getElementById('settingsContent'); if (!box) return;
+    const card = [...box.querySelectorAll('.glass-card')].find(c => (c.textContent || '').includes('顶部刘海样式'));
+    if (!card) return;
+    if (!card.dataset.p23SysBarHook) {
+      card.dataset.p23SysBarHook = '1';
+      card.addEventListener('click', ev => {
+        if (ev.target?.closest?.('#p23FixSysBarRow')) return;
+        if (AIRP.meta?.p23HideSysBar === true) { AIRP.meta.p23HideSysBar = false; _syncSysBarVisible(); AIRP.save?.(); }
+      }, true);
+    }
+    if (!card.querySelector('#p23FixSysBarRow')) {
+      const hide = Boolean(AIRP.meta?.p23HideSysBar === true);
+      const row = document.createElement('div');
+      row.id = 'p23FixSysBarRow'; row.className = 'g-row';
+      row.innerHTML = `<div><div class="g-label" style="font-size:12.5px;">隐藏整个模拟状态栏</div><div class="g-sub">仅网页端觉得占位置时再开；关闭可正常显示灵动岛与电量时间</div></div>
+        <label class="switch"><input type="checkbox" id="p23FixHideSysBarCk" ${hide ? 'checked' : ''} onchange="AIRP.p23?.setHideSysBar?.(this.checked)"><span class="slider"></span></label>`;
+      card.appendChild(row);
+    }
+  }
+  if (AIRP.settingsApp?.render) {
+    const _prevSR = AIRP.settingsApp.render.bind(AIRP.settingsApp);
+    AIRP.settingsApp.render = function(...args) { const r = _prevSR(...args); _enhanceSettingsSysBarCard(); setTimeout(_enhanceSettingsSysBarCard, 60); return r; };
+  }
+
+  // ==================== 2. 稳定草稿缓存（不动原框高度，发完即清，联动回收站） ====================
+  const MAX_DRAFTS = 25, MAX_DRAFT_CHARS = 10000;
+  const _activeKey = { online: '', offline: '' };
+  let _saveTimer = null;
+
+  const _getInputEl = ch => ch === 'offline'
+    ? (document.getElementById('offInput') || document.querySelector('#app-offline textarea.off-input'))
+    : (document.getElementById('chatInput') || document.querySelector('#app-chat textarea.chat-input'));
+  const _getDockEl = ch => ch === 'offline'
+    ? document.getElementById('offDockWrap')
+    : document.querySelector('#app-chat .chat-dock-wrap');
+  const _getRoomEl = ch => ch === 'offline'
+    ? document.getElementById('offRoomView')
+    : document.getElementById('chatRoomView');
+
+  function _getDraftMap() {
+    if (!AIRP.ws) return {};
+    if (!AIRP.ws.p23Drafts || typeof AIRP.ws.p23Drafts !== 'object') AIRP.ws.p23Drafts = {};
+    return AIRP.ws.p23Drafts;
+  }
+  function _getScope(ch) {
+    if (!AIRP.ws) return null;
+    if (ch === 'offline') {
+      if (AIRP.offline?.subView !== 'room' || !AIRP.offline?.charId) return null;
+      const cid = AIRP.offline.charId, sl = AIRP.offline.getSlot?.(cid);
+      if (!sl?.id) return null;
+      const cn = AIRP.ws.characters?.find(c => c.id === cid)?.name || '角色';
+      return { key: `offline:${cid}:${sl.id}`, title: `${cn} · ${sl.name || '线下档'}` };
+    }
+    if (AIRP.runtime?.chatSubView !== 'room' || !AIRP.runtime?.activeChatCharId) return null;
+    const cid = AIRP.runtime.activeChatCharId, br = AIRP.chat?.getBranch?.(cid);
+    if (!br?.id) return null;
+    const cn = AIRP.ws.characters?.find(c => c.id === cid)?.name || '角色';
+    return { key: `online:${cid}:${br.id}`, title: `${cn} · ${br.name || '线上分支'}` };
+  }
+  function _isDraftKeyValid(key) {
+    const p = String(key || '').split(':');
+    if (p.length < 3 || !AIRP.ws) return false;
+    const [ch, cid, contId] = p;
+    if (!(AIRP.ws.characters || []).some(c => c.id === cid)) return false;
+    return ch === 'offline'
+      ? Boolean((AIRP.ws.offlineSlots?.[cid]?.slots || []).some(s => s.id === contId))
+      : Boolean((AIRP.ws.chatBranches?.[cid]?.branches || []).some(b => b.id === contId));
+  }
+  function _pruneOrphanDrafts() {
+    const map = _getDraftMap();
+    let removed = 0, freed = 0;
+    Object.keys(map).forEach(k => {
+      if (!_isDraftKeyValid(k) || !map[k]?.text?.trim()) { freed += _estBytes(map[k]); delete map[k]; removed++; }
+    });
+    const keys = Object.keys(map);
+    if (keys.length > MAX_DRAFTS) {
+      keys.sort((a, b) => (map[a]?.at || 0) - (map[b]?.at || 0)).slice(0, keys.length - MAX_DRAFTS)
+        .forEach(k => { freed += _estBytes(map[k]); delete map[k]; removed++; });
+    }
+    return { removed, freed };
+  }
+  function _getDraftStats() {
+    const map = _getDraftMap(), arr = Object.entries(map).filter(([, v]) => v && v.text && v.text.trim());
+    return { count: arr.length, bytes: arr.reduce((a, [k, v]) => a + _estBytes(k) + _estBytes(v), 0) };
+  }
+  function _scheduleSave(immediate) {
+    clearTimeout(_saveTimer);
+    if (immediate) { AIRP.save?.(); return; }
+    _saveTimer = setTimeout(() => AIRP.save?.(), 650);
+  }
+  function _writeDraftKey(key, text, immediate = false) {
+    if (!key) return;
+    const map = _getDraftMap(), val = String(text || '').slice(0, MAX_DRAFT_CHARS);
+    if (!val.trim()) {
+      if (map[key]) { delete map[key]; _scheduleSave(immediate); }
+      return;
+    }
+    map[key] = { text: val, at: Date.now() };
+    _pruneOrphanDrafts();
+    _scheduleSave(immediate);
+  }
+
+  function _syncFloatButtons(ch) {
+    const ta = _getInputEl(ch), dock = _getDockEl(ch), room = _getRoomEl(ch);
+    if (!room) return;
+    let expBtn = room.querySelector(`.p23b-exp-pill[data-ch="${ch}"]`);
+    if (!expBtn) {
+      expBtn = document.createElement('button');
+      expBtn.type = 'button'; expBtn.className = 'p23b-exp-pill'; expBtn.dataset.ch = ch;
+      expBtn.textContent = '⤢ 大框';
+      expBtn.onclick = () => AIRP.p23Comp.open(ch);
+      room.appendChild(expBtn);
+    }
+    // 只有写长字或换行时才浮现，平时不抢眼、不随空聚焦乱跳
+    const val = ta?.value || '';
+    const showExp = Boolean(_activeKey[ch] && ta && (val.length >= 16 || val.includes('\n')));
+    const dockH = dock ? dock.offsetHeight : 62;
+    expBtn.style.bottom = (dockH + 8) + 'px';
+    expBtn.classList.toggle('show', showExp);
+
+    const botBtn = room.querySelector(`.p23b-to-bot[data-ch="${ch}"]`);
+    if (botBtn) botBtn.style.bottom = (dockH + (showExp ? 42 : 14)) + 'px';
+  }
+
+  function _syncRoomDraftOnRender(ch) {
+    const sc = _getScope(ch), ta = _getInputEl(ch);
+    if (!sc || !ta) return;
+    const map = _getDraftMap();
+    if (_activeKey[ch] !== sc.key) {
+      // 刚进入房间或切了分支/存档：恢复该档草稿（没草稿则清空，不串台）
+      _activeKey[ch] = sc.key;
+      const saved = map[sc.key]?.text || '';
+      if (ta.value !== saved) { ta.value = saved; ta.style.height = ''; }
+    } else if (!ta.value.trim() && map[sc.key]) {
+      // 仍在同一档内且输入框已空（说明刚发完消息）：立刻清掉草稿，绝不复活旧话
+      delete map[sc.key];
+      _scheduleSave(true);
+    }
+    _syncFloatButtons(ch);
+  }
+
+  function _leaveRoomFlush(ch) {
+    const ta = _getInputEl(ch);
+    if (_activeKey[ch] && ta) _writeDraftKey(_activeKey[ch], ta.value, true);
+    _activeKey[ch] = '';
+    if (ta) { ta.value = ''; ta.style.height = ''; }
+    const room = _getRoomEl(ch);
+    room?.querySelector(`.p23b-exp-pill[data-ch="${ch}"]`)?.classList.remove('show');
+    room?.querySelector(`.p23b-to-bot[data-ch="${ch}"]`)?.classList.remove('show');
+  }
+
+  function _checkSentClear(ch) {
+    const sc = _getScope(ch), ta = _getInputEl(ch);
+    if (!sc || !ta || _activeKey[ch] !== sc.key) return;
+    if (!ta.value.trim()) {
+      const map = _getDraftMap();
+      if (map[sc.key]) { delete map[sc.key]; _scheduleSave(true); }
+      _syncFloatButtons(ch);
+    }
+  }
+
+  function _bindInput(ch) {
+    const ta = _getInputEl(ch);
+    if (!ta || ta.dataset.p23bBound) return;
+    ta.dataset.p23bBound = '1';
+    ta.addEventListener('input', () => {
+      const sc = _getScope(ch);
+      if (sc) _activeKey[ch] = sc.key;
+      if (_activeKey[ch]) _writeDraftKey(_activeKey[ch], ta.value, false);
+      _syncFloatButtons(ch);
+    });
+    ta.addEventListener('blur', () => {
+      if (_activeKey[ch]) _writeDraftKey(_activeKey[ch], ta.value, true);
+    });
+    ta.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && !ev.shiftKey) {
+        setTimeout(() => _checkSentClear(ch), 120);
+        setTimeout(() => _checkSentClear(ch), 400);
+      }
+    });
+  }
+
+  // 半屏大框编辑器
+  const Comp = AIRP.p23Comp = {
+    _ch: null, _el: null,
+    _ensureDOM() {
+      if (this._el) return this._el;
+      const el = document.createElement('div');
+      el.id = 'p23ComposerMask'; el.className = 'p23b-comp-mask';
+      el.onclick = e => { if (e.target === el) this.close(); };
+      el.innerHTML = `
+        <div class="p23b-comp-sheet">
+          <div class="p23b-comp-head">
+            <button type="button" class="icon-pill-btn" onclick="AIRP.p23Comp.close()">收起</button>
+            <div style="text-align:center;min-width:0;flex:1;">
+              <div id="p23CompTitle" style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">大框编辑</div>
+              <div id="p23CompStat" class="g-sub" style="font-size:10.5px;">0 字 · 草稿已自动保存</div>
+            </div>
+            <button type="button" class="icon-pill-btn primary" onclick="AIRP.p23Comp.send()">发送</button>
+          </div>
+          <textarea id="p23CompTa" class="p23b-comp-ta" placeholder="在这里从容写长段描写、动作或对话，收起也不会丢草稿…"></textarea>
+          <div class="p23b-comp-foot">
+            <span class="g-sub" style="font-size:11px;">发完即清 · 没发的内容自动存为草稿</span>
+            <button type="button" class="p21-mini-btn danger" onclick="AIRP.p23Comp.clear()">清空草稿</button>
+          </div>
+        </div>`;
+      document.body.appendChild(el);
+      const ta = el.querySelector('#p23CompTa');
+      ta.addEventListener('input', () => {
+        if (!this._ch) return;
+        const src = _getInputEl(this._ch);
+        if (src) src.value = ta.value;
+        if (_activeKey[this._ch]) _writeDraftKey(_activeKey[this._ch], ta.value, false);
+        this._updateStat(ta.value);
+      });
+      this._el = el; return el;
+    },
+    _updateStat(txt) {
+      const s = this._el?.querySelector('#p23CompStat');
+      if (s) s.textContent = `${(txt || '').length} 字 · 草稿已自动保存`;
+    },
+    open(ch) {
+      const src = _getInputEl(ch), sc = _getScope(ch);
+      if (!src || !sc) return;
+      this._ch = ch; _activeKey[ch] = sc.key;
+      const el = this._ensureDOM();
+      el.querySelector('#p23CompTitle').textContent = sc.title || '大框编辑';
+      const ta = el.querySelector('#p23CompTa');
+      ta.value = src.value || '';
+      this._updateStat(ta.value);
+      el.classList.add('open');
+      AIRP.p23?.syncBackDepth?.();
+      setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 40);
+    },
+    clear() {
+      const ta = this._el?.querySelector('#p23CompTa');
+      if (ta) { ta.value = ''; ta.focus(); }
+      if (this._ch) {
+        const src = _getInputEl(this._ch);
+        if (src) { src.value = ''; src.style.height = ''; }
+        if (_activeKey[this._ch]) _writeDraftKey(_activeKey[this._ch], '', true);
+        _syncFloatButtons(this._ch);
+      }
+      this._updateStat('');
+    },
+    send() {
+      const ch = this._ch, key = ch ? _activeKey[ch] : '';
+      const ta = this._el?.querySelector('#p23CompTa'), val = ta?.value || '';
+      if (!val.trim()) return showToast('内容为空');
+      const src = _getInputEl(ch);
+      if (src) src.value = val;
+      this.close(true); // 先收起大框，跳过回写草稿
+      if (ch === 'offline') AIRP.offline?.sendUserMsg?.();
+      else document.querySelector('#app-chat .dock-circle-btn.send-solid')?.click();
+      // 发送后核对：框空了就彻底清草稿；如果被拦截没发出去，保住草稿不丢字
+      setTimeout(() => {
+        if (!src || !key) return;
+        if (!src.value.trim()) _writeDraftKey(key, '', true);
+        else _writeDraftKey(key, src.value, true);
+        _syncFloatButtons(ch);
+      }, 140);
+    },
+    close(skipSave = false) {
+      if (this._ch && !skipSave) {
+        const ta = this._el?.querySelector('#p23CompTa');
+        if (ta && _activeKey[this._ch]) _writeDraftKey(_activeKey[this._ch], ta.value, true);
+        _syncFloatButtons(this._ch);
+      }
+      this._el?.classList.remove('open');
+      this._ch = null;
+      AIRP.p23?.syncBackDepth?.();
+    }
+  };
+
+  // ==================== 3. 悬浮「↓ 回底」按钮（切角色自动重算，不再赖着不走） ====================
+  const _checkBot = { online: null, offline: null };
+  function _bindScrollToBottom(ch, boxId) {
+    const box = document.getElementById(boxId), room = _getRoomEl(ch);
+    if (!box || !room || box.dataset.p23bBotBound) return;
+    box.dataset.p23bBotBound = '1';
+    let btn = room.querySelector(`.p23b-to-bot[data-ch="${ch}"]`);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'p23b-to-bot'; btn.dataset.ch = ch;
+      btn.title = '回到最底'; btn.textContent = '↓';
+      btn.onclick = () => box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+      room.appendChild(btn);
+    }
+    let ticking = false;
+    const check = () => {
+      ticking = false;
+      const dist = box.scrollHeight - box.scrollTop - box.clientHeight;
+      const show = Boolean(_activeKey[ch]) && dist > Math.max(300, box.clientHeight * 0.72);
+      btn.classList.toggle('show', show);
+      if (show) _syncFloatButtons(ch);
+    };
+    _checkBot[ch] = check;
+    box.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, { passive: true });
+    check();
+  }
+
+  // ==================== 4. 修复线下「暖纸书卷」白底白字 + 改色即时生效 ====================
+  function _getOffTrueColors(cid) {
+    const cfg = AIRP.offline?.getCfg?.(cid) || {};
+    const ch = AIRP.ws?.characters?.find(c => c.id === cid);
+    const omLight = (cfg.theme || 'obsidian') === 'paper';
+    const bgUrl = _resolveImg(cfg.bgUseCharAvatar ? (ch?.avatar || '') : (cfg.bgImage || ''));
+    const hasBg = Boolean(bgUrl);
+    const ovMode = (cfg.bgOverlayColor === 'light' || cfg.bgOverlayColor === 'theme') ? cfg.bgOverlayColor : 'dark';
+    const dim = _clamp(cfg.bgDim, 0, 0.9, omLight ? 0.55 : 0.45);
+    const bgLight = !hasBg ? omLight : (ovMode === 'light' ? dim >= 0.25 : (ovMode === 'theme' ? omLight && dim >= 0.20 : false));
+    const cStyle = (cfg.cardStyle === 'editorial' || cfg.cardStyle === 'classic') ? cfg.cardStyle : 'glass';
+    const defOp = cStyle === 'editorial' ? (hasBg ? 0.08 : 0.12) : (cStyle === 'classic' ? 0.90 : (hasBg ? 0.48 : 0.88));
+    const op = cfg.cardOpacity !== undefined ? _clamp(cfg.cardOpacity, 0, 1, 0.48) : defOp;
+    const cardLight = (cStyle === 'editorial' || op < 0.35) ? bgLight : omLight;
+    const def = cardLight
+      ? { text:'#231f1b', dlg:'#7c3419', em:'#3d5a80', bold:'#14110e', paren:'rgba(68,58,48,.78)' }
+      : { text:'#f3f4f7', dlg:'#ffe6ba', em:'#a8d8ff', bold:'#ffffff', paren:'rgba(218,224,234,.76)' };
+    return {
+      text: cfg.textColor || def.text, dlg: cfg.dlgColor || def.dlg,
+      em: cfg.emColor || def.em, bold: cfg.boldColor || def.bold, paren: cfg.parenColor || def.paren
+    };
+  }
+  function _repaintOffCards() {
+    const cid = AIRP.offline?.charId;
+    if (!cid || AIRP.offline?.subView !== 'room') return;
+    const cols = _getOffTrueColors(cid);
+    document.querySelectorAll('#offStream .off-card-body').forEach(body => {
+      body.querySelectorAll('.p22-paint-span').forEach(sp => {
+        const s = sp.textContent || '';
+        if (/^[“「『"]/.test(s)) sp.style.setProperty('color', cols.dlg, 'important');
+        else if (/^[（(]/.test(s)) sp.style.setProperty('color', cols.paren, 'important');
+        else if (/^\*/.test(s)) sp.style.setProperty('color', cols.em, 'important');
+      });
+      body.querySelectorAll('em').forEach(el => el.style.setProperty('color', cols.em, 'important'));
+      body.querySelectorAll('strong,b').forEach(el => el.style.setProperty('color', cols.bold, 'important'));
+    });
+  }
+
+  // ==================== 5. 长思考区底部「▴ 收起思考」 + 「📋 只复制纯正文」 ====================
+  document.addEventListener('click', ev => {
+    const cotTog = ev.target?.closest?.('.cot-toggle');
+    if (cotTog) {
+      const shell = cotTog.closest('.cot-shell');
+      if (shell) {
+        requestAnimationFrame(() => {
+          const body = shell.querySelector('.cot-body');
+          if (!shell.classList.contains('open') || !body || body.querySelector('.p23b-cot-close-bar')) return;
+          const bar = document.createElement('div');
+          bar.className = 'p23b-cot-close-bar';
+          bar.innerHTML = `<button type="button" class="p23b-cot-close-btn">▴ 收起思考</button>`;
+          bar.querySelector('button').onclick = e => {
+            e.stopPropagation();
+            shell.classList.remove('open');
+            shell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          };
+          body.appendChild(bar);
+        });
+      }
+      return;
+    }
+    const sb = ev.target?.closest?.('.dock-circle-btn.send-solid');
+    if (sb) {
+      const ch = sb.closest('#app-offline') ? 'offline' : (sb.closest('#app-chat') ? 'online' : '');
+      if (ch) { setTimeout(() => _checkSentClear(ch), 120); setTimeout(() => _checkSentClear(ch), 400); }
+    }
+  }, false);
+
+  function _stripToPureText(raw) {
+    let s = String(raw || '');
+    s = s.replace(/<(think|thought|thinking|cot|reasoning|status|state|cognition|cog_update|ledger_update|meta|details|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+    s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|blockquote|h[1-6])>/gi, '\n').replace(/<[^>]+>/g, '');
+    s = s.replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
+    return s.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  async function _copyTextRobust(txt) {
+    if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(txt); return true; } catch {} }
+    try {
+      const ta = document.createElement('textarea'); ta.value = txt;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove(); return ok;
+    } catch { return false; }
+  }
+
+  if (AIRP.ui?.openModal) {
+    const _prevOM = AIRP.ui.openModal.bind(AIRP.ui);
+    AIRP.ui.openModal = function(html, ...rest) {
+      const r = _prevOM(html, ...rest);
+      if (typeof html === 'string' && !html.includes('p23bCopyPureBtn')) {
+        const m = html.match(/AIRP\.(chat|offline)\.delMsg\((\d+)\)/);
+        if (m) {
+          const ch = m[1] === 'offline' ? 'offline' : 'online', idx = parseInt(m[2], 10);
+          const delBtn = document.getElementById('commonModal')?.querySelector(`[onclick*="delMsg(${idx})"]`);
+          const parent = delBtn?.parentElement;
+          if (parent && !parent.querySelector('#p23bCopyPureBtn')) {
+            const btn = document.createElement('button');
+            btn.id = 'p23bCopyPureBtn'; btn.type = 'button';
+            let cls = (delBtn.className || 'btn ghost sm').replace(/\bdanger\b/g, '').trim();
+            if (/\bbtn\b/.test(cls) && !/\bghost\b/.test(cls)) cls += ' ghost';
+            btn.className = cls; btn.textContent = '📋 只复制纯正文';
+            btn.onclick = () => AIRP.p23b.copyPureText(ch, idx);
+            parent.insertBefore(btn, delBtn);
+          }
+        }
+      }
+      return r;
+    };
+  }
+
+  // ==================== 6. 补齐自建 App（如「日迹」）侧滑返回 ====================
+  let _cappGuard = false;
+  if (AIRP.v15Desk?._mountInBuiltinRuntime) {
+    const _prevMount = AIRP.v15Desk._mountInBuiltinRuntime.bind(AIRP.v15Desk);
+    AIRP.v15Desk._mountInBuiltinRuntime = function(...args) {
+      const r = _prevMount(...args);
+      const v = document.getElementById('v15CustomAppView');
+      if (v && !v.classList.contains('app-view') && !_cappGuard) {
+        try { history.pushState({ p23Capp: 1, p23d: 1 }, ''); _cappGuard = true; } catch {}
+      } else { AIRP.p23?.syncBackDepth?.(); }
+      return r;
+    };
+  }
+  window.addEventListener('popstate', () => {
+    const v = document.getElementById('v15CustomAppView');
+    if (v?.classList.contains('active') && !v.classList.contains('app-view')) {
+      _cappGuard = false;
+      AIRP.v15Desk?.closeCustomApp?.();
+    }
+  });
+
+  // ==================== 7. 暴露控制器 + 联动回收站 + 挂接生命周期 ====================
+  AIRP.p23b = {
+    async copyPureText(ch, idx) {
+      const cont = ch === 'offline'
+        ? AIRP.offline?.getSlot?.(AIRP.offline.charId)
+        : AIRP.chat?.getBranch?.(AIRP.runtime?.activeChatCharId);
+      const msg = cont?.messages?.[idx]; if (!msg) return showToast('未找到该条消息');
+      let raw = '';
+      if (Array.isArray(msg.swipes) && msg.swipes.length) {
+        const si = Number.isInteger(msg.swipeIdx) ? msg.swipeIdx : (Number.isInteger(msg.swipeIndex) ? msg.swipeIndex : msg.swipes.length - 1);
+        const cur = msg.swipes[si] ?? msg.swipes[0];
+        raw = typeof cur === 'string' ? cur : (cur?.content || cur?.text || '');
+      }
+      if (!raw) raw = msg.content || msg.text || '';
+      const pure = _stripToPureText(raw);
+      if (!pure) return showToast('该消息无可复制正文');
+      const ok = await _copyTextRobust(pure);
+      AIRP.ui?.closeModal?.();
+      showToast(ok ? `已复制纯正文（${pure.length} 字）` : '复制失败，请检查剪贴板权限');
+    },
+    clearAllDrafts() {
+      const st = _getDraftStats();
+      AIRP.ws.p23Drafts = {};
+      ['online', 'offline'].forEach(ch => {
+        const ta = _getInputEl(ch);
+        if (ta) { ta.value = ''; ta.style.height = ''; }
+        _syncFloatButtons(ch);
+      });
+      AIRP.save?.();
+      return st;
+    }
+  };
+
+  if (AIRP.trashApp) {
+    const _prevTR = AIRP.trashApp.render.bind(AIRP.trashApp);
+    AIRP.trashApp.render = function() {
+      _prevTR();
+      if (this.subView !== 'clean') return;
+      const card = document.getElementById('trashContent')?.querySelector('.glass-card');
+      if (!card || card.querySelector('#p23bCkDraft')) return;
+      _pruneOrphanDrafts();
+      const st = _getDraftStats();
+      const row = document.createElement('div'); row.className = 'p19-chk-row';
+      row.innerHTML = `<label class="p19-chk-left"><input type="checkbox" id="p23bCkDraft"><div><div class="g-label" style="font-size:12.5px;">未发送输入框草稿（手动勾选才清）</div><div class="g-sub">${st.count} 条草稿 · ${_fmtBytes(st.bytes)}</div></div></label>`;
+      card.appendChild(row);
+    };
+    const _prevCT = AIRP.trashApp._cleanTemporary?.bind(AIRP.trashApp);
+    if (_prevCT) AIRP.trashApp._cleanTemporary = function(opts) { _pruneOrphanDrafts(); return _prevCT(opts); };
+    const _prevRS = AIRP.trashApp._runSelectedClean?.bind(AIRP.trashApp);
+    if (_prevRS) AIRP.trashApp._runSelectedClean = function() {
+      const clearDrafts = Boolean(document.getElementById('p23bCkDraft')?.checked);
+      const others = ['p21CkSnap','p21CkSwipe','p21CkOrp','p21CkLog','p21CkStk'].some(id => document.getElementById(id)?.checked);
+      if (!clearDrafts && !others) return showToast('请先勾选至少一项');
+      if (clearDrafts) {
+        const st = AIRP.p23b.clearAllDrafts();
+        if (!others) { showToast(st.count ? `已清空 ${st.count} 条草稿（省 ${_fmtBytes(st.bytes)}）` : '暂无未发草稿'); this.render(); return; }
+      }
+      return _prevRS();
+    };
+  }
+
+  if (typeof window.goHome === 'function') {
+    const _prevGH = window.goHome;
+    window.goHome = function(...args) { _leaveRoomFlush('online'); _leaveRoomFlush('offline'); return _prevGH.apply(this, args); };
+  }
+  if (AIRP.chat) {
+    const _pCL = AIRP.chat.renderList?.bind(AIRP.chat);
+    if (_pCL) AIRP.chat.renderList = function(...args) { _leaveRoomFlush('online'); return _pCL(...args); };
+    const _pCM = AIRP.chat.renderMessages?.bind(AIRP.chat);
+    if (_pCM) AIRP.chat.renderMessages = function(...args) {
+      const r = _pCM(...args);
+      _bindInput('online'); _bindScrollToBottom('online', 'chatMessages');
+      _syncRoomDraftOnRender('online');
+      requestAnimationFrame(() => _checkBot.online?.());
+      return r;
+    };
+  }
+  if (AIRP.offline) {
+    const _pOL = AIRP.offline.renderList?.bind(AIRP.offline);
+    if (_pOL) AIRP.offline.renderList = function(...args) { _leaveRoomFlush('offline'); return _pOL(...args); };
+    const _pOS = AIRP.offline.sendUserMsg?.bind(AIRP.offline);
+    if (_pOS) AIRP.offline.sendUserMsg = function(...args) { const r = _pOS(...args); setTimeout(() => _checkSentClear('offline'), 80); return r; };
+    const _pOM = AIRP.offline.renderMessages?.bind(AIRP.offline);
+    if (_pOM) AIRP.offline.renderMessages = function(...args) {
+      const r = _pOM(...args);
+      _bindInput('offline'); _bindScrollToBottom('offline', 'offStream');
+      _syncRoomDraftOnRender('offline');
+      _repaintOffCards();
+      requestAnimationFrame(() => _checkBot.offline?.());
+      return r;
+    };
+    const _pOT = AIRP.offline.applyRoomTheme?.bind(AIRP.offline);
+    if (_pOT) AIRP.offline.applyRoomTheme = function(active) { const r = _pOT(active); if (active) _repaintOffCards(); return r; };
+  }
+  if (AIRP.p22) {
+    ['setOffColor', 'resetOffColors'].forEach(fn => {
+      if (typeof AIRP.p22[fn] === 'function') {
+        const _p = AIRP.p22[fn].bind(AIRP.p22);
+        AIRP.p22[fn] = function(...args) { const r = _p(...args); _repaintOffCards(); return r; };
+      }
+    });
+  }
+
+  // 切后台或关网页前立即落盘当前未发草稿，防止丢字
+  const _flushOnHide = () => {
+    ['online', 'offline'].forEach(ch => {
+      const ta = _getInputEl(ch);
+      if (_activeKey[ch] && ta) _writeDraftKey(_activeKey[ch], ta.value, true);
+    });
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flushOnHide(); });
+  window.addEventListener('pagehide', _flushOnHide);
+
+  function _boot23B() {
+    if (!AIRP.ws || !AIRP.meta) return;
+    if (!AIRP.meta._p23SysBarFixed) { AIRP.meta._p23SysBarFixed = true; AIRP.meta.p23HideSysBar = false; AIRP.save?.(); }
+    _syncSysBarVisible();
+    setTimeout(_enhanceSettingsSysBarCard, 60);
+    _pruneOrphanDrafts();
+    _bindInput('online'); _bindInput('offline');
+    _bindScrollToBottom('online', 'chatMessages'); _bindScrollToBottom('offline', 'offStream');
+  }
+  if (AIRP.ws && AIRP.meta) _boot23B(); else document.addEventListener('airp:ready', _boot23B, { once: true });
+  console.log('V2 积木 23B（稳定整合版）加载完成');
+})();
+</script>
+<!-- ==================== 2.0 积木 23B（稳定整合版）结束 ==================== -->
 </body>
 </html>
